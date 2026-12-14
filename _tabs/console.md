@@ -17,7 +17,8 @@ compress_html: false
     data-home="{{ '/' | relative_url }}"
     data-sound-start="{{ '/assets/audio/console-start.mp3' | relative_url }}"
     data-sound-loop="{{ '/assets/audio/console-loop.mp3' | relative_url }}"
-    data-articles="{{ '/assets/js/data/console-articles.json' | relative_url }}">
+    data-articles="{{ '/assets/js/data/console-articles.json' | relative_url }}"
+    data-idle-sprites="{{ '/assets/img/idle/' | relative_url }}">
     <div class="rp-console-screen"></div>
   </div>
 </div>

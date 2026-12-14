@@ -11,6 +11,7 @@ import { buildFs } from './storage';
 import { createBackend } from './backend';
 import { playHack } from './games';
 import { playCasino } from './casino';
+import { playIdle } from './idle';
 import { playMap } from './mapview';
 import { cmdMarketEdit, playMarket, sendMoney, showTop, showWallet } from './market';
 import { ConsoleSound } from './sound';
@@ -76,6 +77,7 @@ class Shell {
     this.sound = null;
     this.articlesUrl = '';
     this.homeUrl = '';
+    this.idleSprites = ''; // папка спрайтов «смены» (assets/img/idle/)
     this.screen = null;
     this.articles = null;
     this.shimmerTimer = 0;
@@ -766,6 +768,11 @@ class Shell {
         minLevel: 999,
         run: (args) => cmdMarketEdit(this, args)
       },
+      idle: {
+        desc: 'смена на станции: idle-добыча ресурсов и КЕ',
+        auth: true,
+        run: () => playIdle(this)
+      },
       top: {
         desc: 'рейтинг самых богатых сотрудников',
         auth: true,
@@ -814,6 +821,8 @@ class Shell {
     commands.кошелёк = commands.wallet;
     commands.биржа = commands.market;
     commands.казино = commands.casino;
+    commands.смена = commands.idle;
+    commands.станция = commands.idle;
     commands.рейтинг = commands.top;
     commands.платить = commands.pay;
     commands.рынок = commands.marketedit;
@@ -1626,6 +1635,7 @@ class Shell {
     this.println(c.bold(c.red('На крипто-енды (КЕ):')));
     this.println(`  ${c.amber('market')}  — биржа    ${c.grey('(цены меняются каждые 5 секунд)')}`);
     this.println(`  ${c.amber('casino')}  — казино   ${c.grey('(слоты, рулетка, кости, лжец, танчики, трон, змейка, взлёт)')}`);
+    this.println(`  ${c.amber('idle')}    — смена    ${c.grey('(отделы станции добывают ресурсы, пока вас нет)')}`);
     this.println(`  ${c.amber('wallet')}  — кошелёк  ${c.grey('(общий баланс биржи и казино)')}`);
   }
 
@@ -1708,6 +1718,7 @@ export async function initConsole() {
   shell.articlesUrl = root.dataset.articles ?? '';
   void shell.mountArticles();
   shell.homeUrl = root.dataset.home ?? '';
+  shell.idleSprites = root.dataset.idleSprites ?? '';
   shell.screen = screen;
   const term = new WTerm(screen, {
     cursorBlink: true,

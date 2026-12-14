@@ -33,3 +33,4 @@ Thumbs.db
 .obsidian
 
 worker/.dev.vars
+worker/.wrangler

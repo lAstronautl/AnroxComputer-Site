@@ -8,6 +8,7 @@ import { ACTIONS, ADMIN_LEVEL, MARKET_ADMIN_LEVEL, MAX_LEVEL } from './config.js
 import { liarCall, liarForfeit, liarPlay, liarStart, liarTimeout, liarView } from './liar.js';
 import { ARCADE_MAPS, arcadeAdvance, arcadeForfeit, arcadeInput, arcadeStart, arcadeView } from './arcade.js';
 import { TANK_MAPS, isDir, tankAdvance, tankForfeit, tankInput, tankStart, tankView } from './tanks.js';
+import { IDLE_ACTION, IDLE_SKILLS, IDLE_UPGRADE, idleApplyUpgrade, idleCannotBuy, idleCannotStart, idleCleanState, idleMarketFactor, idleSell, idleSettle } from './idle.js';
 import {
   ASSETS,
   FEE,
@@ -307,6 +308,7 @@ async function ensureEconomy(env) {
   if (economyReady) return;
   await env.DB.batch([
     env.DB.prepare('CREATE TABLE IF NOT EXISTS solo_claims (user_key TEXT PRIMARY KEY, t INTEGER NOT NULL)'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS idle_state (user_key TEXT PRIMARY KEY, state TEXT NOT NULL, rev INTEGER NOT NULL DEFAULT 0)'),
     env.DB.prepare('CREATE TABLE IF NOT EXISTS wallets (user_key TEXT PRIMARY KEY, balance INTEGER NOT NULL, dole_at INTEGER NOT NULL DEFAULT 0)'),
     env.DB.prepare(
       'CREATE TABLE IF NOT EXISTS holdings (user_key TEXT NOT NULL, asset TEXT NOT NULL, qty INTEGER NOT NULL, cost INTEGER NOT NULL, PRIMARY KEY (user_key, asset))'
@@ -1167,6 +1169,97 @@ async function editMarket(env, row, body, now) {
   return { ok: true, summary, assets: (await assetsOf(env)).map((asset) => ({ id: asset.id, name: asset.name, group: asset.group, kind: asset.kind, base: asset.base, vol: asset.vol })) };
 }
 
+/* ---------- «АнКо Idle»: смена на станции ---------- */
+
+// цены продукции отделов следуют за курсами их компаний на бирже (worker/src/idle.js: IDLE_SKILLS[].market)
+async function idleFactors(env, now) {
+  const assets = await assetsOf(env);
+  const demand = await loadDemand(env, now);
+  const tick = tickOf(now);
+  const factors = {};
+  for (const skill of IDLE_SKILLS) {
+    const asset = assets.find((entry) => entry.id === skill.market);
+    factors[skill.id] = asset ? Math.round(idleMarketFactor(marketPrice(asset, tick, seedOf(env), demand[asset.id], now), asset.base) * 1000) / 1000 : 1;
+  }
+  return factors;
+}
+
+async function idleLoad(env, key, now) {
+  await ensureEconomy(env);
+  const stored = await env.DB.prepare('SELECT state, rev FROM idle_state WHERE user_key = ?').bind(key).first();
+  let raw;
+  try {
+    raw = stored ? JSON.parse(stored.state) : null;
+  } catch {
+    raw = null; // испорченная запись — смена начинается заново
+  }
+  return { state: idleCleanState(raw, now), rev: stored?.rev ?? -1 };
+}
+
+// запись только поверх той версии, что была прочитана: два запроса подряд не продадут один товар дважды
+async function idleSave(env, key, state, rev) {
+  const json = JSON.stringify(state);
+  const result =
+    rev < 0
+      ? await env.DB.prepare('INSERT OR IGNORE INTO idle_state (user_key, state, rev) VALUES (?, ?, 0)').bind(key, json).run()
+      : await env.DB.prepare('UPDATE idle_state SET state = ?, rev = rev + 1 WHERE user_key = ? AND rev = ?').bind(json, key, rev).run();
+  if (!result.meta.changes) throw new ApiError(409, 'busy');
+}
+
+const IDLE_REPORT_MS = 60 * 1000; // отчёт «пока вас не было» — если прошло больше минуты
+
+async function idleRoute(path, method, request, env, row) {
+  if (path !== '/api/idle' && !path.startsWith('/api/idle/')) return null;
+  const now = Date.now();
+  const body = method === 'POST' ? await readBody(request) : {};
+  const { state, rev } = await idleLoad(env, row.key, now);
+  const away = now - state.t;
+  const report = idleSettle(state, now);
+  const answer = {};
+
+  if (path === '/api/idle' && method === 'GET') {
+    if (away >= IDLE_REPORT_MS && report.cycles > 0) answer.report = { ...report, away };
+  } else if (path === '/api/idle/start' && method === 'POST') {
+    const action = IDLE_ACTION[String(body.action ?? '')];
+    if (!action) throw new ApiError(400, 'bad-value');
+    const why = idleCannotStart(state, action);
+    if (why) throw new ApiError(409, why === 'level' ? 'idle-level' : 'idle-materials');
+    if (state.act?.id !== action.id) state.act = { id: action.id, since: now };
+  } else if (path === '/api/idle/stop' && method === 'POST') {
+    state.act = null;
+  } else if (path === '/api/idle/sell' && method === 'POST') {
+    const factors = await idleFactors(env, now);
+    const id = String(body.item ?? '');
+    const qty = body.qty === 'all' ? state.items[id] ?? 0 : Math.floor(Number(body.qty));
+    const sold = idleSell(state, id, qty, factors);
+    if (sold.error) throw new ApiError(409, sold.error === 'no-items' ? 'idle-items' : 'bad-value');
+    await balanceOf(env, row.key);
+    await idleSave(env, row.key, state, rev);
+    await giveMoney(env, row.key, sold.payout);
+    return { state, now, factors, sold: { item: id, qty, payout: sold.payout }, balance: await balanceOf(env, row.key) };
+  } else if (path === '/api/idle/buy' && method === 'POST') {
+    const upgrade = IDLE_UPGRADE[String(body.upgrade ?? '')];
+    if (!upgrade) throw new ApiError(400, 'bad-value');
+    const why = idleCannotBuy(state, upgrade);
+    if (why) throw new ApiError(409, `idle-${why}`);
+    await balanceOf(env, row.key);
+    await takeMoney(env, row.key, upgrade.cost);
+    idleApplyUpgrade(state, upgrade);
+    try {
+      await idleSave(env, row.key, state, rev);
+    } catch (error) {
+      await giveMoney(env, row.key, upgrade.cost); // склад успел измениться — деньги назад
+      throw error;
+    }
+    return { state, now, factors: await idleFactors(env, now), bought: upgrade.id, balance: await balanceOf(env, row.key) };
+  } else {
+    throw new ApiError(404, 'not-found');
+  }
+
+  await idleSave(env, row.key, state, rev);
+  return { ...answer, state, now, factors: await idleFactors(env, now), balance: await balanceOf(env, row.key) };
+}
+
 async function economyRoute(path, method, request, env, row) {
   const now = Date.now();
   const seed = seedOf(env);
@@ -1404,6 +1497,9 @@ async function route(request, env) {
   const { row, tokenHash } = await authenticate(request, env);
 
   if (path === '/api/me' && method === 'GET') return { user: await publicUser(env, row) };
+
+  const idle = await idleRoute(path, method, request, env, row);
+  if (idle) return idle;
 
   const economy = await economyRoute(path, method, request, env, row);
   if (economy) return economy;
