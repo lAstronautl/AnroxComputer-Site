@@ -1070,6 +1070,27 @@ body:has(.console-window) {
 
 /* ---------- смена: бой и снаряжение ---------- */
 
+.idle-doll {
+  position: relative;
+  flex: 0 0 auto;
+  width: 80px;
+  height: 80px;
+  filter: drop-shadow(0 0 3px rgb(255 59 59 / 30%));
+
+  img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    image-rendering: pixelated;
+  }
+
+  &.giant {
+    width: 128px;
+    height: 128px;
+  }
+}
+
 .rp-idle {
   .idle-bar {
     &.hp {
@@ -1453,7 +1474,7 @@ body:has(.console-window) {
     height: 48px;
   }
 
-  .idle-paperdoll > .idle-sprite {
-    display: none;
+  .idle-paperdoll {
+    flex-direction: column;
   }
 }

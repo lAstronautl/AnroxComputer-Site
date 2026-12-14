@@ -51,6 +51,7 @@ const ERRORS = {
   'idle-slot': 'Это не надевается.',
   'idle-empty': 'Слот пуст.',
   'idle-full': 'Здоровье и так полное.',
+  'idle-ammo': 'Нет патронов к этому оружию: зарядите их в «Снаряжении».',
   'idle-cooldown': 'Ещё не время: аптечка не сработает так быстро.',
   'not-found': 'Сервер консоли ещё не знает про смену: его нужно обновить (worker/README.md).'
 };
@@ -115,6 +116,8 @@ export function playIdle(shell) {
     let statusShape = '';
     let levels = {};
     let deaths = null; // сколько раз погиб боец — чтобы заметить новую смерть
+    let lastFight = ''; // где шёл бой на прошлом кадре — чтобы заметить, что он кончился сам
+    let quiet = false; // бой остановил сам игрок
     const parts = new WeakMap(); // разметка подблоков экрана боя
     let busy = false;
     let closed = false;
@@ -181,12 +184,14 @@ export function playIdle(shell) {
     async function act(path, body) {
       if (busy) return null;
       busy = true;
+      quiet = ['stop', 'start', 'fight'].includes(path);
       const result = await call('POST', `/api/idle/${path}`, body);
       busy = false;
       if (result.error) toast(errorOf(result.error), 'bad');
       shape = '';
       navShape = '';
       paint();
+      quiet = false;
       return result.error ? null : result;
     }
 
@@ -335,6 +340,16 @@ export function playIdle(shell) {
         <div class="idle-store">${cards.join('')}</div>`;
     }
 
+    // слои одетого бойца снизу вверх, как их рисует игра: тело, форма, обувь, перчатки, броня, очки, шея, голова, оружие
+    const DOLL = ['feet', 'hands', 'body', 'eyes', 'neck', 'head', 'weapon'];
+
+    /** Боец в надетом снаряжении: спрайты «надето» и «в руке» поверх тела рипсоида. */
+    function dollHtml(state, cls = 'huge') {
+      const layer = (id) => `<img src="${sprites}worn/${id}.png" alt="" draggable="false">`;
+      const worn = DOLL.map((slot) => state.eq[slot]?.id).filter(Boolean);
+      return `<span class="idle-doll ${cls}" title="${worn.length ? esc(worn.map((id) => IDLE_ITEMS[id].name).join(', ')) : 'без снаряжения'}">${['base', 'uniform', ...worn].map(layer).join('')}</span>`;
+    }
+
     /** Короткая сводка прибавок вещи: «урон 14 · 2,4 с · меткость +12». */
     function itemStats(item) {
       const out = [];
@@ -386,7 +401,7 @@ export function playIdle(shell) {
       if (!fight) {
         const last = state.lastDeath;
         return `<div class="idle-fight idle">
-            <div class="idle-fighter">${img('player', 'huge')}<div><b>Боец АнКо</b>
+            <div class="idle-fighter">${dollHtml(state)}<div><b>Боец АнКо</b>
               <div class="idle-hp"><span class="idle-bar hp"><i data-php></i></span><small data-phptext></small></div>
               <span class="idle-small idle-dim">вне боя здоровье восстанавливается</span></div></div>
             <p class="idle-dim">Выберите зону ниже, чтобы начать бой.${last ? ` Последняя гибель: ${last.enemy ? esc(IDLE_ENEMIES[last.enemy].name) : 'враг'}${last.item ? `, потеряно: ${esc(IDLE_ITEMS[last.item].name)}` : ''}.` : ''}</p>
@@ -396,7 +411,7 @@ export function playIdle(shell) {
       const place = fight.boss ? IDLE_ENEMIES[fight.boss].name : IDLE_ZONES.find((zone) => zone.id === fight.zone).name;
       const enemy = fight.enemy ? IDLE_ENEMIES[fight.enemy] : null;
       return `<div class="idle-fight">
-          <div class="idle-fighter">${img('player', 'huge')}<div><b>Боец АнКо</b> <span class="idle-small idle-dim">${esc(stats.weapon.name)}</span>
+          <div class="idle-fighter">${dollHtml(state)}<div><b>Боец АнКо</b> <span class="idle-small idle-dim">${esc(stats.weapon.name)}</span>
             <div class="idle-hp"><span class="idle-bar hp"><i data-php></i></span><small data-phptext></small></div>
             <div class="idle-hp"><span class="idle-bar atk"><i data-patk></i></span><small>удар до ${stats.maxHit}${enemy ? ` · попадание ${Math.round(idleHitChance(stats.acc, enemy.eva) * 100)}%` : ''}</small></div></div></div>
           <div class="idle-vs"><b>VS</b><span class="idle-small idle-dim">${esc(place)}</span><button type="button" class="idle-btn" data-flee>Отступить</button></div>
@@ -504,7 +519,7 @@ export function playIdle(shell) {
       return `<section class="idle-head flat"><div class="idle-head-text"><h2>Снаряжение</h2>
           <p class="idle-dim">Нажмите на слот, чтобы снять вещь на склад. При гибели пропадает одна случайная надетая вещь.</p></div></section>
         <div class="idle-gear">
-          <div class="idle-paperdoll">${img('player', 'huge')}<div class="idle-slots">${slots}</div></div>
+          <div class="idle-paperdoll">${dollHtml(state, 'giant')}<div class="idle-slots">${slots}</div></div>
           <ul class="idle-report idle-stats">${statList}${skills}</ul>
         </div>
         <h3>Со склада</h3><div class="idle-wears">${list}</div>`;
@@ -567,7 +582,11 @@ export function playIdle(shell) {
         if (levels[skill.id] && level > levels[skill.id]) toast(`${skill.name}: уровень ${level}!`, 'good');
         levels[skill.id] = level;
       }
-      if (deaths !== null && state.deaths > deaths && state.lastDeath) showDeath(state.lastDeath);
+      const fightNow = state.fight ? (state.fight.boss ?? state.fight.zone) : '';
+      const died = deaths !== null && state.deaths > deaths;
+      if (lastFight && !fightNow && !died && !quiet) toast(IDLE_BOSSES.some((boss) => boss.id === lastFight) ? STOPPED.boss : STOPPED.ammo, IDLE_BOSSES.some((boss) => boss.id === lastFight) ? 'good' : 'bad');
+      lastFight = fightNow;
+      if (died && state.lastDeath) showDeath(state.lastDeath);
       deaths = state.deaths;
 
       $('[data-balance]').textContent = balance === null ? '…' : fmt(balance);

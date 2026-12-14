@@ -4,33 +4,35 @@
 спрайты фракции AnroxComputers. Лицензия — CLA StarHorizon с ограничением на хостинг
 (https://github.com/StarHorizon14/StarHorizon/blob/master/LICENSE-CLA.txt): размещены на сайте фракции
 с разрешения руководства StarHorizon. Копировать и использовать их в других местах нельзя.
-Каждая картинка — первый кадр состояния RSI. Лицензии и авторы — из `meta.json` исходного RSI.
+Каждая картинка — первый кадр состояния RSI; `worn/` — слои одетого бойца (состояния equipped-* и inhand-*, вид спереди).
+Лицензии и авторы — из `meta.json` исходного RSI.
 Изменения: вырезан один кадр (обычно 32×32). Собрано скриптом `tools/idle-sprites.py`.
 
 - `_Horizon/_Fractions/AnCo/Clothing/Back/Satchels/big.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → up-bigsatchel
 - `_Horizon/_Fractions/AnCo/Clothing/Back/Satchels/satchel.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → up-satchel
-- `_Horizon/_Fractions/AnCo/Clothing/Eyes/glasses.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → glasses
-- `_Horizon/_Fractions/AnCo/Clothing/Eyes/glasseshud.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → glasseshud, skill-accuracy
-- `_Horizon/_Fractions/AnCo/Clothing/Eyes/glassesnight.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → glassesnight
-- `_Horizon/_Fractions/AnCo/Clothing/Hands/Gloves/gloves.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → gloves
-- `_Horizon/_Fractions/AnCo/Clothing/Hands/Gloves/kazmie-gloves.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → kazmie_gloves
-- `_Horizon/_Fractions/AnCo/Clothing/Hands/Gloves/titan-gloves.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → skill-power, titan_gloves
-- `_Horizon/_Fractions/AnCo/Clothing/Head/Hardsuits/dusk.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → dusk_helm
-- `_Horizon/_Fractions/AnCo/Clothing/Head/Hardsuits/titanh.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → titan_helm
-- `_Horizon/_Fractions/AnCo/Clothing/Head/Helmets/helmet.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → helmet
-- `_Horizon/_Fractions/AnCo/Clothing/Head/Helmets/helmet_armor.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → helmet_armor
-- `_Horizon/_Fractions/AnCo/Clothing/Neck/Cloaks/cloak.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → cloak
-- `_Horizon/_Fractions/AnCo/Clothing/Neck/Medals/medal.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → medal
-- `_Horizon/_Fractions/AnCo/Clothing/OuterClothing/Hardsuits/granite.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → granite
-- `_Horizon/_Fractions/AnCo/Clothing/OuterClothing/Hardsuits/knight.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → knight
-- `_Horizon/_Fractions/AnCo/Clothing/OuterClothing/Hardsuits/titan.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → titan_suit
-- `_Horizon/_Fractions/AnCo/Clothing/OuterClothing/Vests/vest.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → vest
-- `_Horizon/_Fractions/AnCo/Clothing/Shoes/Boots/boot.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → boots
-- `_Horizon/_Fractions/AnCo/Clothing/Shoes/Boots/heavy-boot.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → heavy_boots
-- `_Horizon/_Fractions/AnCo/Clothing/Shoes/Boots/magboots.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → magboots
+- `_Horizon/_Fractions/AnCo/Clothing/Eyes/glasses.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → glasses, worn/glasses
+- `_Horizon/_Fractions/AnCo/Clothing/Eyes/glasseshud.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → glasseshud, skill-accuracy, worn/glasseshud
+- `_Horizon/_Fractions/AnCo/Clothing/Eyes/glassesnight.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → glassesnight, worn/glassesnight
+- `_Horizon/_Fractions/AnCo/Clothing/Hands/Gloves/gloves.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → gloves, worn/gloves
+- `_Horizon/_Fractions/AnCo/Clothing/Hands/Gloves/kazmie-gloves.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → kazmie_gloves, worn/kazmie_gloves
+- `_Horizon/_Fractions/AnCo/Clothing/Hands/Gloves/titan-gloves.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → skill-power, titan_gloves, worn/titan_gloves
+- `_Horizon/_Fractions/AnCo/Clothing/Head/Hardsuits/dusk.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → dusk_helm, worn/dusk_helm
+- `_Horizon/_Fractions/AnCo/Clothing/Head/Hardsuits/titanh.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → titan_helm, worn/titan_helm
+- `_Horizon/_Fractions/AnCo/Clothing/Head/Helmets/helmet.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → helmet, worn/helmet
+- `_Horizon/_Fractions/AnCo/Clothing/Head/Helmets/helmet_armor.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → helmet_armor, worn/helmet_armor
+- `_Horizon/_Fractions/AnCo/Clothing/Neck/Cloaks/cloak.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → cloak, worn/cloak
+- `_Horizon/_Fractions/AnCo/Clothing/Neck/Medals/medal.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → medal, worn/medal
+- `_Horizon/_Fractions/AnCo/Clothing/OuterClothing/Hardsuits/granite.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → granite, worn/granite
+- `_Horizon/_Fractions/AnCo/Clothing/OuterClothing/Hardsuits/knight.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → knight, worn/knight
+- `_Horizon/_Fractions/AnCo/Clothing/OuterClothing/Hardsuits/titan.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → titan_suit, worn/titan_suit
+- `_Horizon/_Fractions/AnCo/Clothing/OuterClothing/Vests/vest.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → vest, worn/vest
+- `_Horizon/_Fractions/AnCo/Clothing/Shoes/Boots/boot.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → boots, worn/boots
+- `_Horizon/_Fractions/AnCo/Clothing/Shoes/Boots/heavy-boot.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → heavy_boots, worn/heavy_boots
+- `_Horizon/_Fractions/AnCo/Clothing/Shoes/Boots/magboots.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → magboots, worn/magboots
+- `_Horizon/_Fractions/AnCo/Clothing/Uniforms/uniform.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → worn/uniform
 - `_Horizon/_Fractions/AnCo/Mobs/Cat/catsoid.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → pet_catsoid
 - `_Horizon/_Fractions/AnCo/Mobs/Cat/uma.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → pet_uma
-- `_Horizon/_Fractions/AnCo/Mobs/Species/Ripsoid/parts.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → player
+- `_Horizon/_Fractions/AnCo/Mobs/Species/Ripsoid/parts.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → player, worn/base
 - `_Horizon/_Fractions/AnCo/Mobs/bot.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → mob-begemoth, mob-combatbot, mob-crab, mob-cyclop, mob-larry, mob-minebot, mob-mushbot, mob-predator, mob-titanbot, pet_crab, up-crabbot, up-minebot, up-mushbot, up-titan
 - `_Horizon/_Fractions/AnCo/Mobs/fauna.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → mob-flyer, mob-mouse, mob-pica, mob-slice, mob-spider, mob-tonk
 - `_Horizon/_Fractions/AnCo/Mobs/flybot.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → mob-assault, mob-heavy, mob-scout
@@ -67,23 +69,23 @@
 - `_Horizon/_Fractions/AnCo/Objects/Weapons/Ammo/Magazine/30_rifle_mag.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → ammo_rifle
 - `_Horizon/_Fractions/AnCo/Objects/Weapons/Ammo/Magazine/35_pistol_mag.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → ammo_pistol
 - `_Horizon/_Fractions/AnCo/Objects/Weapons/Ammo/Magazine/50_shotgun_mag.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → ammo_shotgun
-- `_Horizon/_Fractions/AnCo/Objects/Weapons/Guns/Ballistic/fullauto-rifle.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → autorifle
+- `_Horizon/_Fractions/AnCo/Objects/Weapons/Guns/Ballistic/fullauto-rifle.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → autorifle, worn/autorifle
 - `_Horizon/_Fractions/AnCo/Objects/Weapons/Guns/Ballistic/order-pistol.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → skill-ranged
-- `_Horizon/_Fractions/AnCo/Objects/Weapons/Guns/Ballistic/semiauto-pistol.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → pistol
-- `_Horizon/_Fractions/AnCo/Objects/Weapons/Guns/Ballistic/semiauto-rifle.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → rifle
-- `_Horizon/_Fractions/AnCo/Objects/Weapons/Guns/Ballistic/shotgun.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → shotgun
-- `_Horizon/_Fractions/AnCo/Objects/Weapons/Guns/Ballistic/vector.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → vector
-- `_Horizon/_Fractions/AnCo/Objects/Weapons/Guns/Battery/heatgun.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → heatgun
+- `_Horizon/_Fractions/AnCo/Objects/Weapons/Guns/Ballistic/semiauto-pistol.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → pistol, worn/pistol
+- `_Horizon/_Fractions/AnCo/Objects/Weapons/Guns/Ballistic/semiauto-rifle.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → rifle, worn/rifle
+- `_Horizon/_Fractions/AnCo/Objects/Weapons/Guns/Ballistic/shotgun.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → shotgun, worn/shotgun
+- `_Horizon/_Fractions/AnCo/Objects/Weapons/Guns/Ballistic/vector.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → vector, worn/vector
+- `_Horizon/_Fractions/AnCo/Objects/Weapons/Guns/Battery/heatgun.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → heatgun, worn/heatgun
 - `_Horizon/_Fractions/AnCo/Objects/Weapons/Melee/axe.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → up-axe
-- `_Horizon/_Fractions/AnCo/Objects/Weapons/Melee/knife.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → knife
-- `_Horizon/_Fractions/AnCo/Objects/Weapons/Melee/line.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → line
+- `_Horizon/_Fractions/AnCo/Objects/Weapons/Melee/knife.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → knife, worn/knife
+- `_Horizon/_Fractions/AnCo/Objects/Weapons/Melee/line.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → line, worn/line
 - `_Horizon/_Fractions/AnCo/Objects/Weapons/Melee/molot.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → up-molot
-- `_Horizon/_Fractions/AnCo/Objects/Weapons/Melee/sabre.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → sabre
+- `_Horizon/_Fractions/AnCo/Objects/Weapons/Melee/sabre.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → sabre, worn/sabre
 - `_Horizon/_Fractions/AnCo/Objects/Weapons/Melee/shields.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → skill-evasion
 - `_Horizon/_Fractions/AnCo/Objects/Weapons/Melee/shovel.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → up-shovel
-- `_Horizon/_Fractions/AnCo/Objects/Weapons/Melee/spire.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → spire
-- `_Horizon/_Fractions/AnCo/Objects/Weapons/Melee/stunbaton.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → stunbaton
-- `_Horizon/_Fractions/AnCo/Objects/Weapons/Melee/sword.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → sword
+- `_Horizon/_Fractions/AnCo/Objects/Weapons/Melee/spire.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → spire, worn/spire
+- `_Horizon/_Fractions/AnCo/Objects/Weapons/Melee/stunbaton.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → stunbaton, worn/stunbaton
+- `_Horizon/_Fractions/AnCo/Objects/Weapons/Melee/sword.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → sword, worn/sword
 - `_Horizon/_Fractions/AnCo/Structures/Decoration/crystall.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → efs_crystal
 - `_Horizon/_Fractions/AnCo/Structures/Decoration/ripsoidstatue.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → up-trainer
 - `_Horizon/_Fractions/AnCo/Structures/Decoration/rock.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → rock

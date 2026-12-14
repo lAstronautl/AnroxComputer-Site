@@ -1671,9 +1671,11 @@ function idleEat(state, now) {
 
 /** Почему бой нельзя начать: null — можно. */
 function idleCannotFight(state, target) {
-  if (IDLE_ZONE[target]) return null;
   const boss = IDLE_BOSS[target];
-  if (!boss) return 'bad-value';
+  if (!boss && !IDLE_ZONE[target]) return 'bad-value';
+  const stats = idleStats(state);
+  if (stats.ranged && stats.ammo !== 'energy' && IDLE_ITEMS[state.eq.ammo?.id]?.kind !== stats.ammo) return 'ammo';
+  if (!boss) return null;
   for (const [id, need] of Object.entries(boss.key)) if ((state.items[id] ?? 0) < need) return 'key';
   return null;
 }

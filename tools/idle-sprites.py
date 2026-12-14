@@ -175,6 +175,43 @@ SPRITES = {
     'up-trainer': ('Structures/Decoration/ripsoidstatue.rsi', 'ripsi'),
 }
 
+# одетый боец: id вещи → (RSI, состояние «надето» или «в руке»); берётся кадр «лицом к нам»
+WORN = {
+    'base': ('Mobs/Species/Ripsoid/parts.rsi', 'full'),
+    'uniform': ('Clothing/Uniforms/uniform.rsi', 'equipped-INNERCLOTHING'),
+    'knife': ('Objects/Weapons/Melee/knife.rsi', 'inhand-right'),
+    'stunbaton': ('Objects/Weapons/Melee/stunbaton.rsi', 'off-inhand-right'),
+    'sabre': ('Objects/Weapons/Melee/sabre.rsi', 'inhand-right'),
+    'spire': ('Objects/Weapons/Melee/spire.rsi', 'inhand-right'),
+    'sword': ('Objects/Weapons/Melee/sword.rsi', 'inhand-right'),
+    'line': ('Objects/Weapons/Melee/line.rsi', 'inhand-right'),
+    'pistol': ('Objects/Weapons/Guns/Ballistic/semiauto-pistol.rsi', 'inhand-right'),
+    'vector': ('Objects/Weapons/Guns/Ballistic/vector.rsi', 'inhand-right'),
+    'shotgun': ('Objects/Weapons/Guns/Ballistic/shotgun.rsi', 'inhand-right'),
+    'rifle': ('Objects/Weapons/Guns/Ballistic/semiauto-rifle.rsi', 'inhand-right'),
+    'autorifle': ('Objects/Weapons/Guns/Ballistic/fullauto-rifle.rsi', 'inhand-right'),
+    'heatgun': ('Objects/Weapons/Guns/Battery/heatgun.rsi', 'inhand-right'),
+    'helmet': ('Clothing/Head/Helmets/helmet.rsi', 'equipped-HELMET'),
+    'helmet_armor': ('Clothing/Head/Helmets/helmet_armor.rsi', 'equipped-HELMET'),
+    'dusk_helm': ('Clothing/Head/Hardsuits/dusk.rsi', 'equipped-HELMET'),
+    'titan_helm': ('Clothing/Head/Hardsuits/titanh.rsi', 'off-equipped-HELMET'),
+    'vest': ('Clothing/OuterClothing/Vests/vest.rsi', 'equipped-OUTERCLOTHING'),
+    'granite': ('Clothing/OuterClothing/Hardsuits/granite.rsi', 'equipped-OUTERCLOTHING'),
+    'knight': ('Clothing/OuterClothing/Hardsuits/knight.rsi', 'equipped-OUTERCLOTHING'),
+    'titan_suit': ('Clothing/OuterClothing/Hardsuits/titan.rsi', 'equipped-OUTERCLOTHING'),
+    'gloves': ('Clothing/Hands/Gloves/gloves.rsi', 'equipped-HAND'),
+    'kazmie_gloves': ('Clothing/Hands/Gloves/kazmie-gloves.rsi', 'equipped-HAND'),
+    'titan_gloves': ('Clothing/Hands/Gloves/titan-gloves.rsi', 'equipped-HAND'),
+    'boots': ('Clothing/Shoes/Boots/boot.rsi', 'equipped-FEET'),
+    'heavy_boots': ('Clothing/Shoes/Boots/heavy-boot.rsi', 'equipped-FEET'),
+    'magboots': ('Clothing/Shoes/Boots/magboots.rsi', 'equipped-FEET'),
+    'glasses': ('Clothing/Eyes/glasses.rsi', 'equipped-EYES'),
+    'glasseshud': ('Clothing/Eyes/glasseshud.rsi', 'equipped-EYES'),
+    'glassesnight': ('Clothing/Eyes/glassesnight.rsi', 'equipped-EYES'),
+    'medal': ('Clothing/Neck/Medals/medal.rsi', 'equipped-NECK'),
+    'cloak': ('Clothing/Neck/Cloaks/cloak.rsi', 'equipped-NECK'),
+}
+
 # спрайты фракции — под CLA StarHorizon: публиковать можно только с разрешения руководства сервера
 ALLOWED = ('CLA with hosting restrictions', 'CC-BY-SA-3.0', 'CC-BY-NC-SA-3.0', 'CC-BY-SA-4.0', 'CC-BY-3.0', 'CC0-1.0', 'MIT')
 
@@ -185,11 +222,16 @@ def main():
     textures = os.path.join(sys.argv[1], 'Resources', 'Textures', ANCO)
     out = os.path.join('assets', 'img', 'idle')
     os.makedirs(out, exist_ok=True)
-    for old in os.listdir(out):  # прошлый набор целиком заменяется
-        if old.endswith('.png'):
-            os.remove(os.path.join(out, old))
+    worn = os.path.join(out, 'worn')
+    os.makedirs(worn, exist_ok=True)
+    for folder_ in (out, worn):  # прошлый набор целиком заменяется
+        for old in os.listdir(folder_):
+            if old.endswith('.png'):
+                os.remove(os.path.join(folder_, old))
     credits = {}
-    for sprite, (rsi, state) in SPRITES.items():
+    jobs = [(sprite, rsi, state) for sprite, (rsi, state) in SPRITES.items()]
+    jobs += [(f'worn/{sprite}', rsi, state) for sprite, (rsi, state) in WORN.items()]
+    for sprite, rsi, state in jobs:
         folder = os.path.join(textures, rsi)
         with open(os.path.join(folder, 'meta.json'), encoding='utf-8-sig') as fh:
             meta = json.load(fh)
@@ -212,7 +254,8 @@ def main():
         'спрайты фракции AnroxComputers. Лицензия — CLA StarHorizon с ограничением на хостинг',
         '(https://github.com/StarHorizon14/StarHorizon/blob/master/LICENSE-CLA.txt): размещены на сайте фракции',
         'с разрешения руководства StarHorizon. Копировать и использовать их в других местах нельзя.',
-        'Каждая картинка — первый кадр состояния RSI. Лицензии и авторы — из `meta.json` исходного RSI.',
+        'Каждая картинка — первый кадр состояния RSI; `worn/` — слои одетого бойца (состояния equipped-* и inhand-*, вид спереди).',
+        'Лицензии и авторы — из `meta.json` исходного RSI.',
         'Изменения: вырезан один кадр (обычно 32×32). Собрано скриптом `tools/idle-sprites.py`.',
         '',
     ]
@@ -221,7 +264,7 @@ def main():
     lines.append('')
     with open(os.path.join(out, 'CREDITS.md'), 'w', encoding='utf-8') as fh:
         fh.write('\n'.join(lines))
-    print(f'{len(SPRITES)} спрайтов → {out}')
+    print(f'{len(SPRITES)} спрайтов и {len(WORN)} слоёв бойца → {out}')
 
 
 if __name__ == '__main__':
