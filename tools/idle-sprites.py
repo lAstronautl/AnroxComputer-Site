@@ -1,4 +1,4 @@
-"""Вырезает спрайты для «АнКо Idle» из текстур StarHorizon (SS14) и пишет авторство.
+"""Вырезает спрайты для «АнКо Idle» из спрайтов фракции АнКо в StarHorizon (SS14) и пишет авторство.
 
 Запуск из корня сайта:  python3 tools/idle-sprites.py /путь/к/StarHorizon
 Берётся первый кадр нужного состояния RSI (32×32). Результат — assets/img/idle/<id>.png
@@ -10,100 +10,96 @@ import sys
 
 from PIL import Image
 
-# id картинки → (RSI относительно Resources/Textures, состояние)
+# id картинки → (RSI относительно папки фракции АнКо, состояние); всё — из _Horizon/_Fractions/AnCo
+ANCO = os.path.join('_Horizon', '_Fractions', 'AnCo')
 SPRITES = {
-    # руда
-    'coal': ('Objects/Materials/ore.rsi', 'coal'),
-    'iron': ('Objects/Materials/ore.rsi', 'iron'),
-    'quartz': ('Objects/Materials/ore.rsi', 'spacequartz'),
-    'silver': ('Objects/Materials/ore.rsi', 'silver'),
-    'gold': ('Objects/Materials/ore.rsi', 'gold'),
-    'plasma': ('Objects/Materials/ore.rsi', 'plasma'),
-    'uranium': ('Objects/Materials/ore.rsi', 'uranium'),
-    'diamond': ('Objects/Materials/ore.rsi', 'diamond'),
-    'bananium': ('Objects/Materials/ore.rsi', 'bananium'),
-    # материалы
-    'steel': ('Objects/Materials/Sheets/metal.rsi', 'steel'),
-    'glass': ('Objects/Materials/Sheets/glass.rsi', 'glass'),
-    'silver_ingot': ('Objects/Materials/ingots.rsi', 'silver'),
-    'gold_ingot': ('Objects/Materials/ingots.rsi', 'gold'),
-    'plasteel': ('Objects/Materials/Sheets/metal.rsi', 'plasteel'),
-    'uglass': ('Objects/Materials/Sheets/glass.rsi', 'uglass'),
-    'diamond_gem': ('Objects/Materials/materials.rsi', 'diamond'),
-    'bananium_sheet': ('Objects/Materials/materials.rsi', 'bananium'),
-    # гидропоника
-    'wheat': ('Objects/Specific/Hydroponics/wheat.rsi', 'produce'),
-    'potato': ('Objects/Specific/Hydroponics/potato.rsi', 'produce'),
-    'tomato': ('Objects/Specific/Hydroponics/tomato.rsi', 'produce'),
-    'carrot': ('Objects/Specific/Hydroponics/carrot.rsi', 'produce'),
-    'corn': ('Objects/Specific/Hydroponics/corn.rsi', 'produce'),
-    'apple': ('Objects/Specific/Hydroponics/apple.rsi', 'produce'),
-    'watermelon': ('Objects/Specific/Hydroponics/watermelon.rsi', 'produce'),
-    'golden_apple': ('Objects/Specific/Hydroponics/golden_apple.rsi', 'produce'),
-    # кухня
-    'bread': ('Objects/Consumable/Food/Baked/bread.rsi', 'plain'),
-    'fries': ('Objects/Consumable/Food/meals.rsi', 'fries'),
-    'pizza': ('Objects/Consumable/Food/Baked/pizza.rsi', 'margherita'),
-    'carrot_cake': ('Objects/Consumable/Food/Baked/cake.rsi', 'carrot'),
-    'cornbread': ('Objects/Consumable/Food/Baked/bread.rsi', 'cornbread'),
-    'apple_pie': ('Objects/Consumable/Food/Baked/pie.rsi', 'apple'),
-    'fruit_bowl': ('Objects/Consumable/Food/meals.rsi', 'melonfruitbowl'),
-    'golden_pie': ('Objects/Consumable/Food/Baked/pie.rsi', 'gapple'),
-    # НИО
-    'matter_bin': ('Objects/Misc/stock_parts.rsi', 'matter_bin'),
-    'capacitor': ('Objects/Misc/stock_parts.rsi', 'capacitor'),
-    'micro_laser': ('Objects/Misc/stock_parts.rsi', 'micro_laser'),
-    'scan_module': ('Objects/Misc/stock_parts.rsi', 'scan_module'),
-    'cpuboard': ('Objects/Misc/module.rsi', 'cpuboard'),
-    'super_capacitor': ('Objects/Misc/stock_parts.rsi', 'super_capacitor'),
-    'bluespace_bin': ('Objects/Misc/stock_parts.rsi', 'bluespace_matter_bin'),
+    # шахта
+    'rock': ('Structures/Decoration/rock.rsi', 'AnCoRock'),
+    'kazmie_ore': ('Objects/Materials/material.rsi', 'kazmieore'),
+    'ardon_ore': ('Objects/Materials/material.rsi', 'ardonore'),
+    'ardon_crystal': ('Structures/Specific/crystallardon.rsi', 'crystall'),
+    'efs_crystal': ('Structures/Decoration/crystall.rsi', 'EFS'),
+    'anomaly': ('Objects/Specific/Anomaly/anomaly.rsi', 'anom'),
+    # плавильня
+    'kazmie': ('Objects/Materials/material.rsi', 'kazmie'),
+    'ardon': ('Objects/Materials/material.rsi', 'ardon'),
+    'kazmie_plate': ('Objects/Materials/material.rsi', 'kazmie_3'),
+    'ardon_plate': ('Objects/Materials/material.rsi', 'ardon_2'),
+    'ardon_block': ('Objects/Materials/material.rsi', 'ardon_3'),
+    # оранжерея
+    'grass': ('Structures/flora.rsi', 'grass'),
+    'mushroom': ('Structures/flora.rsi', 'mushroom'),
+    'ballflower': ('Structures/flora.rsi', 'ball'),
+    'vine': ('Structures/flora.rsi', 'sliced'),
+    'bigmushroom': ('Structures/flora.rsi', 'big-mushroom'),
+    'mimic': ('Structures/flora.rsi', 'mimic'),
+    # пищеблок
+    'ardonwater': ('Objects/Food/ardonwater.rsi', 'icon'),
+    'snacks': ('Objects/Food/snacks.rsi', 'icon'),
+    'drink': ('Objects/Food/drink.rsi', 'icon'),
+    'ration': ('Objects/Misc/ration.rsi', 'icon'),
+    'ardonwine': ('Objects/Food/ardonwine.rsi', 'icon'),
+    'ardonvodka': ('Objects/Food/ardonvodka.rsi', 'icon'),
+    # фабрикатор
+    'board_other': ('Objects/Misc/ciruitboard.rsi', 'boardother'),
+    'board_console': ('Objects/Misc/ciruitboard.rsi', 'boardconsole'),
+    'board_drill': ('Objects/Misc/ciruitboard.rsi', 'boarddrill'),
+    'board_crypto': ('Objects/Misc/ciruitboard.rsi', 'boardcrypto'),
+    'board_engine': ('Objects/Misc/ciruitboard.rsi', 'boardengine'),
+    'core': ('Objects/Power/core.rsi', 'core'),
+    'board_proto': ('Objects/Misc/ciruitboard.rsi', 'boardproto'),
     # майнинг ЕндКоина
-    'endshard': ('Objects/Misc/coins.rsi', 'coin_iron'),
-    'endcoin': ('Objects/Misc/coins.rsi', 'coin_silver'),
-    'cryptodisk': ('Objects/Misc/module.rsi', 'datadisk_encrypted'),
-    'endcoin_gold': ('Objects/Misc/coins.rsi', 'coin_gold'),
-    'cryptokey': ('Objects/Misc/stock_parts.rsi', 'ansible_crystal'),
-    # отделы
-    'skill-mining': ('Objects/Weapons/Melee/pickaxe.rsi', 'pickaxe'),
-    'skill-smelting': ('Structures/Machines/ore_processor.rsi', 'icon'),
-    'skill-hydro': ('Objects/Specific/Hydroponics/seeds.rsi', 'seed'),
-    'skill-kitchen': ('Structures/Machines/microwave.rsi', 'mw'),
-    'skill-science': ('Structures/Machines/protolathe.rsi', 'icon'),
-    'skill-crypto': ('Structures/Machines/server.rsi', 'server-on'),
-    'skill-store': ('Objects/Specific/Mining/ore_bag.rsi', 'icon'),
-    'skill-shop': ('Objects/Economy/cash.rsi', 'cash_100'),
+    'endcoin': ('Objects/Misc/coin.rsi', 'ancocoin'),
+    'cryptodisk': ('Objects/Misc/disk.rsi', 'disk'),
+    'cryptokey': ('Objects/Devices/encryptionkeys.rsi', 'crypto-base'),
+    'bankcard': ('Objects/Misc/bureaucracy.rsi', 'anrox_card'),
+    # отделы и разделы
+    'logo': ('Structures/Wallmounts/posters.rsi', 'ancologo'),
+    'skill-mining': ('Structures/Machines/drill.rsi', 'icon'),
+    'skill-smelting': ('Structures/Machines/onefabtic.rsi', 'icon'),
+    'skill-hydro': ('Structures/flora.rsi', 'seed'),
+    'skill-kitchen': ('Structures/Machines/onefabticitem.rsi', 'icon'),
+    'skill-science': ('Structures/Machines/protoplat.rsi', 'icon'),
+    'skill-crypto': ('Structures/Machines/endimachine.rsi', 'icon'),
+    'skill-store': ('Structures/Storage/Closets/crate.rsi', 'ancocrate'),
+    'skill-shop': ('Structures/Wallmounts/posters.rsi', 'money'),
+    'skill-help': ('Structures/Wallmounts/posters.rsi', 'anco'),
     # снабжение
-    'up-handdrill': ('Objects/Tools/handdrill.rsi', 'handdrill'),
-    'up-orebag': ('Objects/Specific/Mining/ore_bag.rsi', 'icon'),
-    'up-diamonddrill': ('Objects/Tools/handdrilldiamond.rsi', 'handdrill'),
-    'up-welder': ('Objects/Tools/welder.rsi', 'icon'),
-    'up-welder2': ('Objects/Tools/welder_industrial.rsi', 'icon'),
-    'up-welder3': ('Objects/Tools/welder_experimental.rsi', 'icon'),
-    'up-shovel': ('Objects/Tools/shovel.rsi', 'icon'),
-    'up-seedext': ('Structures/Machines/seed_extractor.rsi', 'seedextractor'),
-    'up-hydrodisk': ('Objects/Misc/module.rsi', 'datadisk_hydro'),
-    'up-rollingpin': ('Objects/Tools/rolling_pin.rsi', 'icon'),
-    'up-microwave': ('Structures/Machines/microwave.rsi', 'mw'),
-    'up-grill': ('Structures/Machines/electric_grill.rsi', 'high'),
-    'up-rped': ('Objects/Specific/Research/rped.rsi', 'icon'),
-    'up-protolathe': ('Structures/Machines/protolathe.rsi', 'icon'),
-    'up-imprinter': ('Structures/Machines/circuit_imprinter.rsi', 'icon'),
-    'up-hdd': ('Objects/Misc/stock_parts.rsi', 'hdd2'),
-    'up-server': ('Structures/Machines/server.rsi', 'server'),
-    'up-telecomms': ('Structures/Machines/telecomms.rsi', 'telecom-on'),
-    'up-cell': ('Objects/Power/power_cells.rsi', 'high'),
-    'up-cell2': ('Objects/Power/power_cells.rsi', 'microreactor'),
+    'up-shovel': ('Objects/Weapons/Melee/shovel.rsi', 'icon'),
+    'up-omegatool': ('Objects/Tools/omegatool.rsi', 'icon'),
+    'up-minebot': ('Mobs/bot.rsi', 'mine-icon'),
+    'up-molot': ('Objects/Weapons/Melee/molot.rsi', 'icon'),
+    'up-fabother': ('Structures/Machines/fabricatorother.rsi', 'icon'),
+    'up-crabbot': ('Mobs/bot.rsi', 'crab-icon'),
+    'up-axe': ('Objects/Weapons/Melee/axe.rsi', 'icon'),
+    'up-container': ('Objects/Specific/Chemistry/container.rsi', 'container'),
+    'up-mushbot': ('Mobs/bot.rsi', 'mush-icon'),
+    'up-flippo': ('Objects/Tools/Lighters/flippo.rsi', 'icon'),
+    'up-boxline': ('Objects/Storage/box.rsi', 'ancoboxlong'),
+    'up-flatpack': ('Objects/Misc/flatpack.rsi', 'flatpack'),
+    'up-modstation': ('Objects/Misc/modstation.rsi', 'base'),
+    'up-fabweapon': ('Structures/Machines/fabricatorweapon.rsi', 'icon'),
+    'up-fabsuit': ('Structures/Machines/fabricatorsuit.rsi', 'icon'),
+    'up-server': ('Structures/Machines/server.rsi', 'icon'),
+    'up-miner': ('Structures/Machines/miner.rsi', 'icon'),
+    'up-uplink': ('Structures/Machines/uplink.rsi', 'ancoUplink'),
+    'up-generator': ('Structures/Machines/generator.rsi', 'icon'),
+    'up-titan': ('Mobs/bot.rsi', 'titan-icon'),
 }
 
-ALLOWED = ('CC-BY-SA-3.0', 'CC-BY-NC-SA-3.0', 'CC-BY-SA-4.0', 'CC-BY-3.0', 'CC0-1.0', 'MIT')
+# спрайты фракции — под CLA StarHorizon: публиковать можно только с разрешения руководства сервера
+ALLOWED = ('CLA with hosting restrictions', 'CC-BY-SA-3.0', 'CC-BY-NC-SA-3.0', 'CC-BY-SA-4.0', 'CC-BY-3.0', 'CC0-1.0', 'MIT')
 
 
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
-    textures = os.path.join(sys.argv[1], 'Resources', 'Textures')
+    textures = os.path.join(sys.argv[1], 'Resources', 'Textures', ANCO)
     out = os.path.join('assets', 'img', 'idle')
     os.makedirs(out, exist_ok=True)
+    for old in os.listdir(out):  # прошлый набор целиком заменяется
+        if old.endswith('.png'):
+            os.remove(os.path.join(out, old))
     credits = {}
     for sprite, (rsi, state) in SPRITES.items():
         folder = os.path.join(textures, rsi)
@@ -124,13 +120,16 @@ def main():
     lines = [
         '# Спрайты «АнКо Idle»',
         '',
-        'Взяты из репозитория сервера StarHorizon (Space Station 14): `Resources/Textures`.',
+        'Взяты из репозитория сервера StarHorizon (Space Station 14): `Resources/Textures/_Horizon/_Fractions/AnCo` —',
+        'спрайты фракции AnroxComputers. Лицензия — CLA StarHorizon с ограничением на хостинг',
+        '(https://github.com/StarHorizon14/StarHorizon/blob/master/LICENSE-CLA.txt): размещены на сайте фракции',
+        'с разрешения руководства StarHorizon. Копировать и использовать их в других местах нельзя.',
         'Каждая картинка — первый кадр состояния RSI. Лицензии и авторы — из `meta.json` исходного RSI.',
         'Изменения: вырезан один кадр 32×32. Собрано скриптом `tools/idle-sprites.py`.',
         '',
     ]
     for (rsi, license_, copyright_), sprites in sorted(credits.items()):
-        lines.append(f'- `{rsi}` — {license_}. {copyright_} → {", ".join(sorted(sprites))}')
+        lines.append(f'- `_Horizon/_Fractions/AnCo/{rsi}` — {license_}. {copyright_} → {", ".join(sorted(sprites))}')
     lines.append('')
     with open(os.path.join(out, 'CREDITS.md'), 'w', encoding='utf-8') as fh:
         fh.write('\n'.join(lines))

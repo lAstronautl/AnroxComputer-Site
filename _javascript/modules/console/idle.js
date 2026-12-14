@@ -97,7 +97,7 @@ export function playIdle(shell) {
     root.tabIndex = -1;
     root.innerHTML = `
       <header class="idle-top">
-        <span class="idle-title">${img('skill-crypto', 'idle-logo')}<b>АнКо IDLE</b><span class="idle-dim"> // смена на станции</span></span>
+        <span class="idle-title">${img('logo', 'idle-logo')}<b>АнКо IDLE</b><span class="idle-dim"> // смена на станции</span></span>
         <span class="idle-now" data-now></span>
         <span class="idle-bal">баланс <b data-balance>…</b> КЕ</span>
         <button type="button" class="idle-close" data-close title="Закрыть (Esc)">✕</button>
@@ -166,7 +166,7 @@ export function playIdle(shell) {
       const extra = [
         ['store', 'skill-store', 'Склад'],
         ['shop', 'skill-shop', 'Снабжение'],
-        ['help', 'skill-science', 'Справка']
+        ['help', 'skill-help', 'Справка']
       ].map(
         ([id, icon, name], i) =>
           `<button type="button" class="idle-tab idle-tab-extra${view === id ? ' on' : ''}" data-view="${id}" title="${IDLE_SKILLS.length + i + 1}">${img(icon)}<span class="idle-tab-name">${name}</span></button>`
@@ -277,13 +277,14 @@ export function playIdle(shell) {
         <div class="idle-help">
           <p>Вы — смена станции АнКо. Выберите отдел слева и нажмите на работу: она будет повторяться сама, даже когда консоль закрыта
           (до ${idleOfflineCap(base) / 3600000} ч, больше — с «Снабжением»). Нажмите ещё раз — остановить. Одновременно идёт одна работа.</p>
-          <p><b>Цепочки.</b> Шахта даёт руду → Плавильня делает листы и слитки → НИО собирает детали → Майнинг превращает детали в ЕндКоины.
-          Гидропоника растит урожай → Кухня готовит блюда. Чем дальше по цепочке, тем дороже товар.</p>
+          <p><b>Цепочки.</b> Шахта добывает породу, казми, ардон и кристаллы → Плавильня делает листы казми и слитки ардона →
+          Фабрикатор собирает платы и энергоядра → Майнинг превращает их в ЕндКоины, крипто-ключи и карты Anrox InterCorp Bank.
+          Оранжерея растит ардоновую флору → Пищеблок делает воду, пайки, энергетики и ардоновое вино. Чем дальше по цепочке, тем дороже товар.</p>
           <p><b>Деньги.</b> Всё со склада продаётся за крипто-енды (КЕ) — тот же баланс, что у биржи и казино. Цены отделов идут за курсом их
-          компаний на бирже: руда — за Star Minerals, металлы — за Star Ardon, еда — за Subea, детали — за Galax Automatics, ЕндКоины — за EndiCoin.</p>
+          компаний на бирже: руда — за Star Minerals, металлы — за Star Ardon, флора и еда — за Subea, платы — за Galax Automatics, ЕндКоины — за EndiCoin.</p>
           <p><b>Клавиши.</b> 1–${IDLE_SKILLS.length} — отделы, ${IDLE_SKILLS.length + 1} — склад, ${IDLE_SKILLS.length + 2} — снабжение, Esc — выйти в консоль.</p>
-          <p class="idle-dim">Спрайты — из сборки StarHorizon (Space Station 14), лицензии CC-BY-SA 3.0 / CC-BY-NC-SA 3.0 и другие:
-          <a href="${sprites}CREDITS.md" target="_blank" rel="noopener">авторы и лицензии</a>.</p>
+          <p class="idle-dim">Спрайты фракции АнКо из сборки StarHorizon (Space Station 14), автор — Xigovir. Лицензия CLA StarHorizon:
+          использовать их вне сайта фракции нельзя. <a href="${sprites}CREDITS.md" target="_blank" rel="noopener">Подробнее</a>.</p>
         </div>`;
     }
 
