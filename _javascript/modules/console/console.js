@@ -769,7 +769,7 @@ class Shell {
         run: (args) => cmdMarketEdit(this, args)
       },
       idle: {
-        desc: 'смена на станции: idle-добыча ресурсов и КЕ',
+        desc: 'смена на станции: idle-добыча, производство и бой за КЕ',
         auth: true,
         run: () => playIdle(this)
       },

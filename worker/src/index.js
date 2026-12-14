@@ -8,7 +8,7 @@ import { ACTIONS, ADMIN_LEVEL, MARKET_ADMIN_LEVEL, MAX_LEVEL } from './config.js
 import { liarCall, liarForfeit, liarPlay, liarStart, liarTimeout, liarView } from './liar.js';
 import { ARCADE_MAPS, arcadeAdvance, arcadeForfeit, arcadeInput, arcadeStart, arcadeView } from './arcade.js';
 import { TANK_MAPS, isDir, tankAdvance, tankForfeit, tankInput, tankStart, tankView } from './tanks.js';
-import { IDLE_ACTION, IDLE_SKILLS, IDLE_UPGRADE, idleApplyUpgrade, idleCannotBuy, idleCannotStart, idleCleanState, idleMarketFactor, idleSell, idleSettle } from './idle.js';
+import { IDLE_ACTION, IDLE_FOCUS, IDLE_SKILLS, IDLE_UPGRADE, idleApplyUpgrade, idleCannotBuy, idleCannotStart, idleCleanState, idleEat, idleEquip, idleMarketFactor, idleSell, idleSettle, idleStartFight, idleStop, idleTakeLoot, idleUnequip } from './idle.js';
 import {
   ASSETS,
   FEE,
@@ -1193,7 +1193,10 @@ async function idleLoad(env, key, now) {
   } catch {
     raw = null; // испорченная запись — смена начинается заново
   }
-  return { state: idleCleanState(raw, now), rev: stored?.rev ?? -1 };
+  // зерно случайности новой смены — от ключа игрока и времени, дальше оно живёт в состоянии
+  let seed = now >>> 0;
+  for (const char of String(key)) seed = Math.imul(seed ^ char.charCodeAt(0), 0x01000193) >>> 0;
+  return { state: idleCleanState(raw, now, seed), rev: stored?.rev ?? -1 };
 }
 
 // запись только поверх той версии, что была прочитана: два запроса подряд не продадут один товар дважды
@@ -1218,15 +1221,38 @@ async function idleRoute(path, method, request, env, row) {
   const answer = {};
 
   if (path === '/api/idle' && method === 'GET') {
-    if (away >= IDLE_REPORT_MS && report.cycles > 0) answer.report = { ...report, away };
+    const fought = Object.keys(report.kills).length > 0 || report.died;
+    if (away >= IDLE_REPORT_MS && (report.cycles > 0 || fought)) answer.report = { ...report, away };
+    else if (report.died) answer.report = { ...report, away };
   } else if (path === '/api/idle/start' && method === 'POST') {
     const action = IDLE_ACTION[String(body.action ?? '')];
     if (!action) throw new ApiError(400, 'bad-value');
     const why = idleCannotStart(state, action);
-    if (why) throw new ApiError(409, why === 'level' ? 'idle-level' : 'idle-materials');
-    if (state.act?.id !== action.id) state.act = { id: action.id, since: now };
+    if (why) throw new ApiError(409, `idle-${why}`);
+    if (state.act?.id !== action.id) {
+      idleStop(state, now);
+      state.act = { id: action.id, since: now };
+    }
   } else if (path === '/api/idle/stop' && method === 'POST') {
-    state.act = null;
+    idleStop(state, now);
+  } else if (path === '/api/idle/fight' && method === 'POST') {
+    const why = idleStartFight(state, String(body.target ?? ''), now);
+    if (why) throw new ApiError(why === 'bad-value' ? 400 : 409, why === 'bad-value' ? why : `idle-${why}`);
+  } else if (path === '/api/idle/equip' && method === 'POST') {
+    const why = idleEquip(state, String(body.item ?? ''));
+    if (why) throw new ApiError(409, why === 'no-items' ? 'idle-items' : `idle-${why}`);
+  } else if (path === '/api/idle/unequip' && method === 'POST') {
+    const why = idleUnequip(state, String(body.slot ?? ''));
+    if (why) throw new ApiError(409, `idle-${why}`);
+  } else if (path === '/api/idle/eat' && method === 'POST') {
+    const why = idleEat(state, now);
+    if (why) throw new ApiError(409, `idle-${why}`);
+  } else if (path === '/api/idle/loot' && method === 'POST') {
+    if (!idleTakeLoot(state) && Object.keys(state.loot).length) throw new ApiError(409, 'idle-bank');
+  } else if (path === '/api/idle/focus' && method === 'POST') {
+    const focus = String(body.focus ?? '');
+    if (!IDLE_FOCUS.includes(focus)) throw new ApiError(400, 'bad-value');
+    state.focus = focus;
   } else if (path === '/api/idle/sell' && method === 'POST') {
     const factors = await idleFactors(env, now);
     const id = String(body.item ?? '');
