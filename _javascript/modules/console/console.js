@@ -16,6 +16,7 @@ import { playMap } from './mapview';
 import { cmdMarketEdit, playMarket, sendMoney, showTop, showWallet } from './market';
 import { ConsoleSound } from './sound';
 import { createKnob } from './knob';
+import { isPhone, mountMobile } from './mobile';
 import { LOGO, LOGO_SMALL, LOGO_WIDTH } from './logo';
 
 // eslint-disable-next-line no-control-regex
@@ -86,6 +87,9 @@ class Shell {
     this.queue = [];
     this.pumpTimer = 0;
     this.pumpedAt = 0;
+    this.onState = null; // phones: the tap panel redraws itself when the shell changes what it waits for
+    this.autoTyping = false;
+    this.staffCache = null;
     this.commands = this.buildCommands();
   }
 
@@ -215,6 +219,7 @@ class Shell {
     this.cursor = 0;
     this.historyIndex = -1;
     this.redraw();
+    this.notify();
 
     if (this.pendingShimmer) {
       const request = this.pendingShimmer;
@@ -258,18 +263,77 @@ class Shell {
     this.raw(`\r${this.promptText}${shown}${ESC}[K${back > 0 ? `${ESC}[${back}D` : ''}`);
   }
 
-  ask(question, { secret = false } = {}) {
+  /**
+   * One line of input. `choices` (a list or an async function returning one of `{ label, value }`)
+   * are the answers the phone panel offers as buttons; the keyboard always works too.
+   */
+  ask(question, { secret = false, choices = null } = {}) {
     return new Promise((resolve) => {
-      this.askState = { resolve, secret };
+      this.askState = { resolve, secret, choices };
       this.promptText = question;
       this.line = '';
       this.cursor = 0;
       this.redraw();
+      this.notify();
     });
   }
 
   setKeyHandler(handler) {
     this.keyHandler = handler;
+    this.notify();
+  }
+
+  notify() {
+    this.onState?.();
+  }
+
+  /** What the shell waits for now: 'keys' (a full-screen program), 'ask', 'prompt' or 'busy'. */
+  get mode() {
+    if (this.keyHandler) return 'keys';
+    if (this.askState) return 'ask';
+    return this.busy ? 'busy' : 'prompt';
+  }
+
+  /** Types the text into the input line letter by letter (as if on a keyboard), then presses Enter. */
+  async typeIn(text, { submit = true } = {}) {
+    if (this.autoTyping || this.keyHandler || (this.busy && !this.askState)) return;
+    this.autoTyping = true;
+    if (this.typing) this.skipTyping();
+    try {
+      if (!this.askState) {
+        this.line = '';
+        this.cursor = 0;
+        this.redraw();
+      }
+      for (const char of text) {
+        this.edit(char);
+        await sleep(45);
+      }
+      if (submit) {
+        await sleep(120);
+        this.edit('\r');
+      }
+    } finally {
+      this.autoTyping = false;
+    }
+  }
+
+  /** Staff list for the phone panel's pickers (cached for half a minute). */
+  async staffList() {
+    if (!this.user) return [];
+    if (this.staffCache && Date.now() - this.staffCache.at < 30000) return this.staffCache.list;
+    await this.chain;
+    const result = await this.backend.staff(this.user);
+    const list = result.error ? [] : result.staff;
+    this.staffCache = { at: Date.now(), list };
+    return list;
+  }
+
+  async staffChoices({ others = true } = {}) {
+    const me = this.user?.name.toLowerCase();
+    return (await this.staffList())
+      .filter((person) => !others || person.name.toLowerCase() !== me)
+      .map((person) => ({ label: `${person.name} · L${person.level}`, value: person.name }));
   }
 
   handleData(data) {
@@ -372,6 +436,7 @@ class Shell {
       this.line = '';
       this.cursor = 0;
       resolve(null);
+      this.notify();
       return;
     }
     this.showPrompt();
@@ -387,6 +452,7 @@ class Shell {
       this.line = '';
       this.cursor = 0;
       resolve(text);
+      this.notify();
       return;
     }
 
@@ -397,6 +463,7 @@ class Shell {
 
   async run(text) {
     this.busy = true;
+    this.notify();
     const trimmed = text.trim();
     if (trimmed) this.history.push(trimmed);
 
@@ -888,7 +955,7 @@ class Shell {
     }
 
     this.println('');
-    this.println(c.amber('help <команда>') + c.grey(` — описание команды. Tab — дополнить, ↑/↓ — история, Ctrl+C — отмена, Ctrl+L — очистить.`));
+    this.println(c.amber('help <команда>') + c.grey(' — описание команды. Tab — дополнить, ↑/↓ — история, Ctrl+C — отмена, Ctrl+L — очистить.'));
   }
 
   cmdAbout() {
@@ -1062,7 +1129,10 @@ class Shell {
 
   /** Department written in by hand. Returns null when cancelled or invalid (the reason is already printed). */
   async askDepartment(title) {
-    const answer = await this.ask(c.amber(`${title} (впишите название): `));
+    const answer = await this.ask(c.amber(`${title} (впишите название): `), {
+      choices: async () =>
+        [...new Set((await this.staffList()).map((person) => person.department).filter(Boolean))].map((name) => ({ label: name, value: name }))
+    });
     if (answer == null) return null;
 
     const name = answer.replace(/\s+/g, ' ').trim();
@@ -1080,7 +1150,7 @@ class Shell {
     this.println(c.grey('Текст письма. Пустая строка — отправить, Ctrl+C — отмена.'));
     const lines = [];
     while (lines.length < 14) {
-      const line = await this.ask(c.grey('| '));
+      const line = await this.ask(c.grey('| '), { choices: lines.length ? [{ label: '✉ Отправить', value: '' }] : null });
       if (line == null) return null;
       if (!line.trim() && lines.length > 0) break;
       if (line.trim()) lines.push(line.trim());
@@ -1166,7 +1236,7 @@ class Shell {
   }
 
   async cmdSend(args) {
-    const to = args[0] ?? (await this.ask(c.amber('Кому (позывной): ')))?.trim();
+    const to = args[0] ?? (await this.ask(c.amber('Кому (позывной): '), { choices: () => this.staffChoices() }))?.trim();
     if (!to) return;
 
     const subject = (await this.ask(c.amber('Тема: ')))?.trim();
@@ -1276,7 +1346,12 @@ class Shell {
 
     const maxLevel = this.user.level;
     const defaultLevel = Math.min(department.level, maxLevel);
-    const levelText = await this.ask(c.amber(`Уровень допуска (0–${maxLevel}, Enter — ${defaultLevel}): `));
+    const levelText = await this.ask(c.amber(`Уровень допуска (0–${maxLevel}, Enter — ${defaultLevel}): `), {
+      choices: [
+        { label: `По умолчанию (L${defaultLevel})`, value: '' },
+        ...Array.from({ length: Math.min(maxLevel, 12) + 1 }, (_, level) => ({ label: `L${level}`, value: String(level) }))
+      ]
+    });
     if (levelText == null) return;
     const level = levelText.trim() ? this.parseLevel(levelText) : defaultLevel;
     if (level == null) {
@@ -1455,7 +1530,10 @@ class Shell {
       return;
     }
 
-    const password = await this.ask(c.amber(`Новый пароль для ${name} (от 4 символов, Enter — сгенерировать): `), { secret: true });
+    const password = await this.ask(c.amber(`Новый пароль для ${name} (от 4 символов, Enter — сгенерировать): `), {
+      secret: true,
+      choices: [{ label: 'Сгенерировать', value: '' }]
+    });
     if (password == null) return;
     if (password !== '' && password.length < 4) {
       this.failure('bad-password');
@@ -1483,7 +1561,12 @@ class Shell {
       return;
     }
 
-    const answer = await this.ask(c.red(`Уволить ${name}? Аккаунт будет удалён. Введите ДА для подтверждения: `));
+    const answer = await this.ask(c.red(`Уволить ${name}? Аккаунт будет удалён. Введите ДА для подтверждения: `), {
+      choices: [
+        { label: 'ДА, уволить', value: 'ДА' },
+        { label: 'Нет', value: 'нет' }
+      ]
+    });
     if (answer == null || !['да', 'yes', 'y'].includes(answer.trim().toLowerCase())) {
       this.println(c.grey('Отменено.'));
       return;
@@ -1755,7 +1838,10 @@ export async function initConsole() {
     return;
   }
 
-  root.addEventListener('click', () => term.focus());
+  // phones: taps instead of typing; the keyboard opens only from the ⌨ button
+  const phone = isPhone();
+  if (phone) mountMobile(shell, root.closest('.console-window') ?? root.parentElement, root);
+  else root.addEventListener('click', () => term.focus());
 
   // browsers only allow audio after a gesture, so the terminal "powers on" with a click
   const knobHost = document.getElementById('rp-console-sound');
@@ -1799,6 +1885,6 @@ export async function initConsole() {
 
   sound.unlock();
   void sound.start();
-  term.focus();
+  if (!phone) term.focus();
   await shell.boot();
 }

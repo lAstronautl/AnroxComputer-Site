@@ -367,3 +367,31 @@ html.boot-run #boot-overlay #boot-screen {
     pointer-events: none;
   }
 }
+
+/* ---------- phones: the console theme keeps its colours and font, but drops the CRT effects (like «Обычная») ---------- */
+
+@media (pointer: coarse) and (max-width: 820px) {
+  html[data-mode^='console'] {
+    &::after,
+    body::before,
+    body::after {
+      content: none !important;
+      animation: none !important;
+    }
+
+    body,
+    h1,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6,
+    .site-title {
+      text-shadow: none !important;
+    }
+
+    &.crt-glitch * {
+      transform: none !important;
+    }
+  }
+}

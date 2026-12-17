@@ -72,7 +72,10 @@ export async function playHack(shell) {
 
   let attempts = 4;
   while (attempts > 0) {
-    const reply = await shell.ask(`${c.amber(`Попытки ${'▮'.repeat(attempts)}`)} > `, { visible: 10 + attempts });
+    const reply = await shell.ask(`${c.amber(`Попытки ${'▮'.repeat(attempts)}`)} > `, {
+      visible: 10 + attempts,
+      choices: [...words.map((word) => ({ label: word, value: word })), { label: 'Прервать', value: 'q' }]
+    });
     const guess = (reply ?? '').trim().toUpperCase();
 
     if (!guess || guess === 'Q' || guess === 'Й') {

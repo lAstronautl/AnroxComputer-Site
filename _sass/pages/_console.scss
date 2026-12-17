@@ -1637,3 +1637,184 @@ body:has(.console-window) {
   text-decoration: underline dotted var(--idle-amber);
   text-underline-offset: 3px;
 }
+
+/* ---------- phones (console.js → mobile.js): no CRT effects, tap panel instead of typing ---------- */
+
+.console-window.rp-mobile {
+  .console-window-bar,
+  .rp-knob {
+    text-shadow: none;
+  }
+
+  .rp-console {
+    &::after {
+      content: none;
+    }
+
+    .wterm {
+      text-shadow: none;
+      animation: none;
+    }
+  }
+
+  .rp-console-power {
+    text-shadow: none;
+    animation: none;
+  }
+
+  /* fixed height: the terminal must not change size while a program is open */
+  .rp-m-strip {
+    flex: 0 0 auto;
+    height: 6.6rem;
+    overflow-y: auto;
+    padding: 0.35rem 0.4rem;
+    border-top: 1px solid #3a1414;
+    background: #0b0101;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  .rp-m-row,
+  .rp-m-pad {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    margin-bottom: 0.3rem;
+  }
+
+  .rp-m-tabs {
+    display: flex;
+    flex: 0 0 auto;
+    border-top: 1px solid #3a1414;
+    background: #050000;
+
+    &[hidden] {
+      display: none;
+    }
+
+    .rp-m-btn {
+      flex: 1 1 50%;
+      border: 0;
+      border-radius: 0;
+      padding: 0.7rem 0;
+      background: transparent;
+      color: #b45a5a;
+
+      &.is-on {
+        color: #fff1f1;
+        background: #1c0505;
+        box-shadow: inset 0 2px 0 #ff3b3b;
+      }
+    }
+  }
+
+  .rp-m-panel {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    overflow-y: auto;
+    padding: 0.6rem 0.7rem 1.2rem;
+    background: #050000;
+    color: #ff6b6b;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    -webkit-overflow-scrolling: touch;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  .rp-m-group {
+    margin: 0.9rem 0 0.4rem;
+    color: #ff3b3b;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+
+    &:first-child {
+      margin-top: 0;
+    }
+  }
+
+  .rp-m-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+  }
+
+  .rp-m-note {
+    margin: 0.5rem 0;
+    color: #b45a5a;
+    font-size: 0.85rem;
+  }
+
+  .rp-m-pickhead {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+
+    code {
+      overflow: hidden;
+      color: #ffb000;
+      background: none;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  .rp-m-btn {
+    min-height: 2.4rem;
+    padding: 0.35rem 0.7rem;
+    border: 1px solid #5a1a1a;
+    border-radius: 4px;
+    background: #140303;
+    color: #ffb3b3;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.85rem;
+    text-align: left;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+
+    &:active {
+      background: #3a0a0a;
+    }
+
+    &.rp-m-ok {
+      border-color: #ff3b3b;
+      color: #fff1f1;
+    }
+
+    &.rp-m-dir {
+      color: #6fa8ff;
+    }
+
+    &.rp-m-locked {
+      opacity: 0.6;
+    }
+  }
+
+  .rp-m-key {
+    min-width: 2.8rem;
+    text-align: center;
+  }
+
+  .rp-m-cmd {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+
+    b {
+      color: #ffb000;
+      font-weight: 700;
+    }
+
+    span {
+      color: #b45a5a;
+      font-size: 0.78rem;
+    }
+  }
+}
