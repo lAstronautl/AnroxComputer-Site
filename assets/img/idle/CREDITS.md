@@ -10,6 +10,9 @@
 
 - `_Horizon/_Fractions/AnCo/Clothing/Back/Satchels/big.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → up-bigsatchel
 - `_Horizon/_Fractions/AnCo/Clothing/Back/Satchels/satchel.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → up-satchel
+- `_Horizon/_Fractions/AnCo/Clothing/Belt/belt.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → tool_hydro
+- `_Horizon/_Fractions/AnCo/Clothing/Belt/belt_webbing.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → tool_mining
+- `_Horizon/_Fractions/AnCo/Clothing/Belt/sheath.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → tool_armory
 - `_Horizon/_Fractions/AnCo/Clothing/Eyes/glasses.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → glasses, worn/glasses
 - `_Horizon/_Fractions/AnCo/Clothing/Eyes/glasseshud.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → glasseshud, skill-accuracy, worn/glasseshud
 - `_Horizon/_Fractions/AnCo/Clothing/Eyes/glassesnight.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → glassesnight, worn/glassesnight
@@ -20,6 +23,9 @@
 - `_Horizon/_Fractions/AnCo/Clothing/Head/Hardsuits/titanh.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → titan_helm, worn/titan_helm
 - `_Horizon/_Fractions/AnCo/Clothing/Head/Helmets/helmet.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → helmet, worn/helmet
 - `_Horizon/_Fractions/AnCo/Clothing/Head/Helmets/helmet_armor.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → helmet_armor, worn/helmet_armor
+- `_Horizon/_Fractions/AnCo/Clothing/Headset/ears.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → tool_kitchen
+- `_Horizon/_Fractions/AnCo/Clothing/Mask/biomask.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → tool_contraband
+- `_Horizon/_Fractions/AnCo/Clothing/Mask/combatmask.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → tool_smelting
 - `_Horizon/_Fractions/AnCo/Clothing/Neck/Cloaks/cloak.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → cloak, worn/cloak
 - `_Horizon/_Fractions/AnCo/Clothing/Neck/Medals/medal.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → medal, worn/medal
 - `_Horizon/_Fractions/AnCo/Clothing/OuterClothing/Hardsuits/granite.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → granite, worn/granite
@@ -30,14 +36,17 @@
 - `_Horizon/_Fractions/AnCo/Clothing/Shoes/Boots/heavy-boot.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → heavy_boots, worn/heavy_boots
 - `_Horizon/_Fractions/AnCo/Clothing/Shoes/Boots/magboots.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → magboots, worn/magboots
 - `_Horizon/_Fractions/AnCo/Clothing/Uniforms/uniform.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → worn/uniform
-- `_Horizon/_Fractions/AnCo/Mobs/Cat/catsoid.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → pet_catsoid
-- `_Horizon/_Fractions/AnCo/Mobs/Cat/uma.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → pet_uma
+- `_Horizon/_Fractions/AnCo/Clothing/Wallet/leather.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → up-unlock-blackmarket, wallet
+- `_Horizon/_Fractions/AnCo/Mobs/Cat/catsoid.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → pet_catsoid, pet_catsoid2
+- `_Horizon/_Fractions/AnCo/Mobs/Cat/uma.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → pet_uma, pet_uma2
 - `_Horizon/_Fractions/AnCo/Mobs/Species/Ripsoid/parts.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → player, worn/base
 - `_Horizon/_Fractions/AnCo/Mobs/bot.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → mob-begemoth, mob-combatbot, mob-crab, mob-cyclop, mob-larry, mob-minebot, mob-mushbot, mob-predator, mob-titanbot, pet_crab, up-crabbot, up-minebot, up-mushbot, up-titan
 - `_Horizon/_Fractions/AnCo/Mobs/fauna.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → mob-flyer, mob-mouse, mob-pica, mob-slice, mob-spider, mob-tonk
 - `_Horizon/_Fractions/AnCo/Mobs/flybot.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → mob-assault, mob-heavy, mob-scout
 - `_Horizon/_Fractions/AnCo/Mobs/goliath.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → mob-goliath
+- `_Horizon/_Fractions/AnCo/Objects/Devices/configuration.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → tool_science
 - `_Horizon/_Fractions/AnCo/Objects/Devices/encryptionkeys.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → cryptokey
+- `_Horizon/_Fractions/AnCo/Objects/Devices/pda.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → greypda
 - `_Horizon/_Fractions/AnCo/Objects/Food/ardonvodka.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → ardonvodka
 - `_Horizon/_Fractions/AnCo/Objects/Food/ardonwater.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → ardonwater
 - `_Horizon/_Fractions/AnCo/Objects/Food/ardonwine.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → ardonwine
@@ -50,25 +59,39 @@
 - `_Horizon/_Fractions/AnCo/Objects/Misc/coin.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → endcoin
 - `_Horizon/_Fractions/AnCo/Objects/Misc/disk.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → cryptodisk
 - `_Horizon/_Fractions/AnCo/Objects/Misc/flatpack.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → up-flatpack
-- `_Horizon/_Fractions/AnCo/Objects/Misc/idcard.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → keycard
+- `_Horizon/_Fractions/AnCo/Objects/Misc/handcuffs.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → handcuffs
+- `_Horizon/_Fractions/AnCo/Objects/Misc/idcard.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → blackcard, keycard
 - `_Horizon/_Fractions/AnCo/Objects/Misc/modstation.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → up-modstation
+- `_Horizon/_Fractions/AnCo/Objects/Misc/pen.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → flashpen
 - `_Horizon/_Fractions/AnCo/Objects/Misc/ration.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → ration
+- `_Horizon/_Fractions/AnCo/Objects/Misc/stamps.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → stim_blackmarket
 - `_Horizon/_Fractions/AnCo/Objects/Power/core.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → core
 - `_Horizon/_Fractions/AnCo/Objects/Specific/Anomaly/anomaly.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → anomaly
-- `_Horizon/_Fractions/AnCo/Objects/Specific/Chemistry/container.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → up-container
-- `_Horizon/_Fractions/AnCo/Objects/Specific/Medical/capsulemedipen.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → up-foodsave
+- `_Horizon/_Fractions/AnCo/Objects/Specific/Chemistry/container.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → stim_hydro, up-container
+- `_Horizon/_Fractions/AnCo/Objects/Specific/Medical/capsulemedipen.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → stim_mining, up-foodsave
 - `_Horizon/_Fractions/AnCo/Objects/Specific/Medical/firstaidkits.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → medkit
 - `_Horizon/_Fractions/AnCo/Objects/Specific/Medical/hypospray.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → up-autoeat
-- `_Horizon/_Fractions/AnCo/Objects/Specific/Medical/medipen.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → medipen
+- `_Horizon/_Fractions/AnCo/Objects/Specific/Medical/implanter.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → stim_kitchen
+- `_Horizon/_Fractions/AnCo/Objects/Specific/Medical/medipen.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → medipen, stim_contraband
+- `_Horizon/_Fractions/AnCo/Objects/Specific/Medical/medtool.rsi/mender-brute.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → stim_armory
+- `_Horizon/_Fractions/AnCo/Objects/Specific/Medical/medtool.rsi/mender-pirs.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → stim_science
+- `_Horizon/_Fractions/AnCo/Objects/Storage/Cases/explosivescaseshort.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → explocase, skill-contraband
+- `_Horizon/_Fractions/AnCo/Objects/Storage/Cases/guncaseheavy.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → tool_blackmarket
 - `_Horizon/_Fractions/AnCo/Objects/Storage/Cases/guncaselong.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → up-fabweapon
 - `_Horizon/_Fractions/AnCo/Objects/Storage/Cases/guncaseshort.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → skill-gear
-- `_Horizon/_Fractions/AnCo/Objects/Storage/Cases/miligalax-case-long.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → up-cratebig
+- `_Horizon/_Fractions/AnCo/Objects/Storage/Cases/miligalax-case-long.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → mgcase, up-cratebig
 - `_Horizon/_Fractions/AnCo/Objects/Storage/box.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → up-boxline
+- `_Horizon/_Fractions/AnCo/Objects/Tanks/Jetpacks/jet.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → stim_crypto
+- `_Horizon/_Fractions/AnCo/Objects/Tanks/tanks.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → stim_smelting
 - `_Horizon/_Fractions/AnCo/Objects/Tools/Lighters/flippo.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → up-flippo
 - `_Horizon/_Fractions/AnCo/Objects/Tools/omegatool.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → up-omegatool
 - `_Horizon/_Fractions/AnCo/Objects/Weapons/Ammo/Magazine/30_rifle_mag.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → ammo_rifle
 - `_Horizon/_Fractions/AnCo/Objects/Weapons/Ammo/Magazine/35_pistol_mag.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → ammo_pistol
 - `_Horizon/_Fractions/AnCo/Objects/Weapons/Ammo/Magazine/50_shotgun_mag.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → ammo_shotgun
+- `_Horizon/_Fractions/AnCo/Objects/Weapons/Grenades/bot-grenade.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → botgrenade
+- `_Horizon/_Fractions/AnCo/Objects/Weapons/Grenades/c4.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → c4
+- `_Horizon/_Fractions/AnCo/Objects/Weapons/Grenades/cluster-grenade.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → clustergrenade
+- `_Horizon/_Fractions/AnCo/Objects/Weapons/Grenades/grenade.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → grenade
 - `_Horizon/_Fractions/AnCo/Objects/Weapons/Guns/Ballistic/fullauto-rifle.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → autorifle, worn/autorifle
 - `_Horizon/_Fractions/AnCo/Objects/Weapons/Guns/Ballistic/order-pistol.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → skill-ranged
 - `_Horizon/_Fractions/AnCo/Objects/Weapons/Guns/Ballistic/semiauto-pistol.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → pistol, worn/pistol
@@ -86,27 +109,37 @@
 - `_Horizon/_Fractions/AnCo/Objects/Weapons/Melee/spire.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → spire, worn/spire
 - `_Horizon/_Fractions/AnCo/Objects/Weapons/Melee/stunbaton.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → stunbaton, worn/stunbaton
 - `_Horizon/_Fractions/AnCo/Objects/Weapons/Melee/sword.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → sword, worn/sword
+- `_Horizon/_Fractions/AnCo/Structures/Decoration/banner.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → skill-registry, up-streak1
 - `_Horizon/_Fractions/AnCo/Structures/Decoration/crystall.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → efs_crystal
+- `_Horizon/_Fractions/AnCo/Structures/Decoration/kazmie-table.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → up-streak2
+- `_Horizon/_Fractions/AnCo/Structures/Decoration/plant.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → up-tray1, up-tray2
 - `_Horizon/_Fractions/AnCo/Structures/Decoration/ripsoidstatue.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → up-trainer
 - `_Horizon/_Fractions/AnCo/Structures/Decoration/rock.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → rock
+- `_Horizon/_Fractions/AnCo/Structures/Machines/Computers/computer.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → up-oven3
 - `_Horizon/_Fractions/AnCo/Structures/Machines/VendingMachines/weapon.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → up-weaponvend
+- `_Horizon/_Fractions/AnCo/Structures/Machines/bombs.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → up-unlock-contraband
 - `_Horizon/_Fractions/AnCo/Structures/Machines/cloning.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → up-protopod
 - `_Horizon/_Fractions/AnCo/Structures/Machines/drill.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → skill-mining
 - `_Horizon/_Fractions/AnCo/Structures/Machines/endimachine.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → skill-crypto
 - `_Horizon/_Fractions/AnCo/Structures/Machines/fabricatorother.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → up-fabother
 - `_Horizon/_Fractions/AnCo/Structures/Machines/fabricatorsuit.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → up-fabsuit
 - `_Horizon/_Fractions/AnCo/Structures/Machines/fabricatorweapon.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → skill-armory
+- `_Horizon/_Fractions/AnCo/Structures/Machines/fax_machine.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → skill-research, up-rdserver1
+- `_Horizon/_Fractions/AnCo/Structures/Machines/gateway.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → up-rdserver2
 - `_Horizon/_Fractions/AnCo/Structures/Machines/generator.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → up-generator
+- `_Horizon/_Fractions/AnCo/Structures/Machines/gyroscope.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → up-oven1
 - `_Horizon/_Fractions/AnCo/Structures/Machines/miner.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → up-miner
 - `_Horizon/_Fractions/AnCo/Structures/Machines/onefabtic.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → skill-smelting
 - `_Horizon/_Fractions/AnCo/Structures/Machines/onefabticitem.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → skill-kitchen
 - `_Horizon/_Fractions/AnCo/Structures/Machines/protoplat.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → skill-science
 - `_Horizon/_Fractions/AnCo/Structures/Machines/server.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → up-server
 - `_Horizon/_Fractions/AnCo/Structures/Machines/telepad.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → up-telepad
+- `_Horizon/_Fractions/AnCo/Structures/Machines/thruster.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → up-oven2
 - `_Horizon/_Fractions/AnCo/Structures/Machines/uplink.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → up-uplink
 - `_Horizon/_Fractions/AnCo/Structures/Specific/crystallardon.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → ardon_crystal
+- `_Horizon/_Fractions/AnCo/Structures/Storage/Closets/boximplant.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → tool_crypto
 - `_Horizon/_Fractions/AnCo/Structures/Storage/Closets/closet.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → up-closet
 - `_Horizon/_Fractions/AnCo/Structures/Storage/Closets/closetwall.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → up-closetwall
 - `_Horizon/_Fractions/AnCo/Structures/Storage/Closets/crate.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → skill-store
-- `_Horizon/_Fractions/AnCo/Structures/Wallmounts/posters.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → logo, skill-combat, skill-help, skill-shop
+- `_Horizon/_Fractions/AnCo/Structures/Wallmounts/posters.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → logo, skill-blackmarket, skill-chrono, skill-combat, skill-help, skill-hunting, skill-shop, up-chrono1, up-chrono2, up-huntradio, up-speed10, up-speed75
 - `_Horizon/_Fractions/AnCo/Structures/flora.rsi` — CLA with hosting restrictions. Sprited by Xigovir DS:623559319543349268 → ballflower, bigmushroom, grass, mimic, mushroom, skill-hydro, vine

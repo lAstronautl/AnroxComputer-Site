@@ -6,7 +6,7 @@
  * Чистые функции, без обращения к базе и к DOM.
  */
 
-export const IDLE_VERSION = 2;
+export const IDLE_VERSION = 3;
 export const BASE_OFFLINE_MS = 4 * 60 * 60 * 1000; // сколько смена идёт без игрока, пока он не заглянет
 export const IDLE_MAX_SELL = 1000000000;
 export const IDLE_BANK_BASE = 50; // сколько разных товаров помещается на складе
@@ -17,7 +17,12 @@ export const IDLE_REGEN_MS = 1000; // вне боя — 1 ОЗ за стольк
 export const IDLE_FIGHT_REGEN_MS = 4000; // в бою — 1 ОЗ за столько мс
 const IDLE_PET_CHANCE = 1 / 4000; // шанс найти компаньона отдела за цикл
 const IDLE_COIN_CHANCE = 0.01; // шанс найти ЕндКоин за цикл любой работы
-const IDLE_MAX_EVENTS = 200000; // предохранитель боевого цикла
+const IDLE_MAX_EVENTS = 400000; // предохранитель боевого цикла
+export const IDLE_STIM_CHARGES = 25; // столько циклов работы действует один стимулятор
+export const IDLE_CHRONO_BASE = 12 * 60 * 60 * 1000; // хроно-банк вмещает столько времени без улучшений
+export const IDLE_SPEEDS = [1, 1.5, 2, 3, 5, 7.5, 10]; // ускорения хроно; 7.5 и 10 открываются снабжением
+export const IDLE_RP_BASE = 500; // очков НИО помещается в банк
+export const IDLE_HUNT_ROLLS = 2; // замен контракта СБ
 
 // отделы; market — тикер биржи, за курсом которого следуют цены продукции отдела
 export const IDLE_SKILLS = [
@@ -27,7 +32,31 @@ export const IDLE_SKILLS = [
   { id: 'kitchen', name: 'Пищеблок', verb: 'Готовка', desc: 'Из урожая — пайки, энергетики и ардоновое вино. Всё это лечит в бою.', market: 'SUBE' },
   { id: 'science', name: 'Фабрикатор', verb: 'Сборка', desc: 'Из материалов — платы и энергоядра для машин корпорации.', market: 'GAUT' },
   { id: 'armory', name: 'Оружейная', verb: 'Производство', desc: 'Оружие, броня, патроны, аптечки и ключ-карты для бойцов АнКо.', market: 'GWPN' },
-  { id: 'crypto', name: 'Майнинг ЕндКоина', verb: 'Майнинг', desc: 'Машины АнКо считают блоки. Награда — в ЕндКоинах.', market: 'ENDI' }
+  { id: 'crypto', name: 'Майнинг ЕндКоина', verb: 'Майнинг', desc: 'Машины АнКо считают блоки. Награда — в ЕндКоинах.', market: 'ENDI' },
+  {
+    id: 'contraband',
+    name: 'Контрабанда',
+    verb: 'Сборка',
+    desc: 'Подпольная мастерская: взрывчатка и краденое снаряжение. Быстро и дорого, но каждая партия стоит здоровья.',
+    market: 'GNG',
+    locked: 'unlock-contraband'
+  },
+  { id: 'blackmarket', name: 'Чёрный рынок', verb: 'Сделка', desc: 'Теневые сделки с ЕндКоинами и картами банка. Только для проверенных сотрудников.', market: 'AIB', locked: 'unlock-blackmarket' }
+];
+
+// особые правила отделов (подробности — в idleSettleAction)
+export const IDLE_RULES = {
+  mining: 'Глубокие жилы опасны: у работы есть шанс обвала — без добычи и с уроном по здоровью. Ранен слишком сильно — шахта ждёт, пока боец отлежится.',
+  smelting: 'Серия: чем дольше плавильня гонит одно и то же, тем быстрее (до −10%, больше — со снабжением). Смена работы сбрасывает серию.',
+  hydro: 'Лотки: с первым лотком каждая грядка заодно даёт урожай соседней слева, со вторым — и справа (если хватает уровня).',
+  kitchen: 'Печи: каждая печь удваивает выход младших рецептов — первая печь удваивает первый рецепт, вторая — первые два и т. д.',
+  contraband: 'Кровь на руках: каждая партия стоит здоровья. Когда здоровья не хватает, мастерская ждёт, пока боец не отлежится.'
+};
+
+// навыки вне отделов: опыт за заказы НИО и контракты СБ
+export const IDLE_EXTRA = [
+  { id: 'research', name: 'НИО', desc: 'Заказы научного отдела: сдайте предметы — получите очки НИО и опыт.' },
+  { id: 'hunting', name: 'Контракты СБ', desc: 'Убейте N врагов из заказа СБ — получите опыт и ЕндКоины в мешок добычи.' }
 ];
 
 // боевые навыки: качаются в бою, опыт идёт в тот, что выбран фокусом
@@ -138,6 +167,41 @@ export const IDLE_ITEMS = {
   medal: { name: 'Медаль АнКо', skill: 'armory', price: 150, slot: 'neck', acc: 8, hp: 30, req: { evasion: 20 } },
   cloak: { name: 'Плащ консула', skill: 'armory', price: 300, slot: 'neck', eva: 12, hp: 40, armor: 4, req: { evasion: 35 } },
 
+  // стимуляторы: кладутся в отдел, действуют IDLE_STIM_CHARGES циклов
+  stim_hydro: { name: 'Удобрение АнКо', skill: 'kitchen', price: 4, stim: { skill: 'hydro', next: 0.2, text: '20% шанс урожая следующей культуры' } },
+  stim_mining: { name: 'Стабилизатор породы', skill: 'kitchen', price: 5, stim: { skill: 'mining', noRisk: true, text: 'обвалов не бывает' } },
+  stim_smelting: { name: 'Флюс АнКо', skill: 'kitchen', price: 8, stim: { skill: 'smelting', double: 0.25, text: '25% шанс двойного выхода' } },
+  stim_kitchen: { name: 'Рецептурный чип', skill: 'kitchen', price: 12, stim: { skill: 'kitchen', anyLevel: true, text: 'рецепты без требования уровня' } },
+  stim_armory: { name: 'Оружейная смазка', skill: 'kitchen', price: 14, stim: { skill: 'armory', save: 0.3, text: '30% шанс не потратить материалы' } },
+  stim_science: { name: 'Разгонный гель', skill: 'kitchen', price: 12, stim: { skill: 'science', xp: 0.5, text: '+50% опыта' } },
+  stim_crypto: { name: 'Хладагент', skill: 'kitchen', price: 16, stim: { skill: 'crypto', double: 0.25, text: '25% шанс двойного выхода' } },
+  stim_contraband: { name: 'Адреналин', skill: 'kitchen', price: 34, stim: { skill: 'contraband', blood: 0.5, text: 'партии стоят вдвое меньше здоровья' } },
+  stim_blackmarket: { name: 'Фальшивые печати', skill: 'kitchen', price: 60, stim: { skill: 'blackmarket', double: 0.25, text: '25% шанс двойного выхода' } },
+  // инструменты отделов: лежат в отделе, пока их не снимут
+  tool_hydro: { name: 'Садовый пояс', skill: 'science', price: 8, tool: { skill: 'hydro', time: 0.85, text: '−15% времени' } },
+  tool_mining: { name: 'Шахтёрская разгрузка', skill: 'science', price: 16, tool: { skill: 'mining', time: 0.9, riskDmg: 0.5, text: '−10% времени, урон обвалов вдвое меньше' } },
+  tool_smelting: { name: 'Термомаска', skill: 'science', price: 20, tool: { skill: 'smelting', streak: 0.1, text: 'серия ускоряет ещё на 10%' } },
+  tool_kitchen: { name: 'Гарнитура шеф-повара', skill: 'science', price: 22, tool: { skill: 'kitchen', xp: 0.5, text: '+50% опыта' } },
+  tool_armory: { name: 'Ножны оружейника', skill: 'science', price: 40, tool: { skill: 'armory', save: 0.15, text: '15% шанс не потратить материалы' } },
+  tool_crypto: { name: 'Крипто-сейф', skill: 'science', price: 50, tool: { skill: 'crypto', time: 0.85, text: '−15% времени' } },
+  tool_science: { name: 'Конфигуратор доступа', skill: 'science', price: 60, tool: { skill: 'science', double: 0.15, text: '15% шанс двойного выхода' } },
+  tool_contraband: { name: 'Биомаска', skill: 'science', price: 70, tool: { skill: 'contraband', time: 0.8, text: '−20% времени' } },
+  tool_blackmarket: { name: 'Тяжёлый кейс', skill: 'science', price: 90, tool: { skill: 'blackmarket', xp: 0.5, text: '+50% опыта' } },
+
+  // контрабанда
+  grenade: { name: 'Самодельная граната', skill: 'contraband', price: 9 },
+  handcuffs: { name: 'Краденые наручники', skill: 'contraband', price: 12 },
+  botgrenade: { name: 'Бот-граната', skill: 'contraband', price: 40 },
+  c4: { name: 'Заряд C4', skill: 'contraband', price: 60 },
+  clustergrenade: { name: 'Кассетная граната', skill: 'contraband', price: 150 },
+  explocase: { name: 'Ящик взрывчатки', skill: 'contraband', price: 460 },
+  // чёрный рынок
+  flashpen: { name: 'Ручка-флешка', skill: 'blackmarket', price: 9.5 },
+  wallet: { name: 'Подпольный кошелёк', skill: 'blackmarket', price: 52 },
+  greypda: { name: 'Левый КПК', skill: 'blackmarket', price: 30 },
+  mgcase: { name: 'Кейс MiliGalax', skill: 'blackmarket', price: 110 },
+  blackcard: { name: 'Чёрная карта банка', skill: 'blackmarket', price: 340 },
+
   endcoin: { name: 'ЕндКоин', skill: 'crypto', price: 2.5 },
   cryptodisk: { name: 'Диск-кошелёк ЕндКоина', skill: 'crypto', price: 32 },
   cryptokey: { name: 'Крипто-ключ АнКо', skill: 'crypto', price: 58 },
@@ -151,6 +215,8 @@ export const IDLE_ITEMS = {
   pet_cyclop: { name: 'Плюшевый Циклоп', skill: 'science', price: 200, slot: 'pet', pet: { skill: 'science', speed: 0.95 } },
   pet_crab: { name: 'Ручной бот-краб', skill: 'armory', price: 200, slot: 'pet', pet: { skill: 'armory', speed: 0.95 } },
   pet_luma: { name: 'Плюшевая Люма', skill: 'crypto', price: 200, slot: 'pet', pet: { skill: 'crypto', speed: 0.95 } },
+  pet_catsoid2: { name: 'Кетсоид-контрабандист', skill: 'contraband', price: 250, slot: 'pet', pet: { skill: 'contraband', speed: 0.95 } },
+  pet_uma2: { name: 'Ума-брокер', skill: 'blackmarket', price: 250, slot: 'pet', pet: { skill: 'blackmarket', speed: 0.95 } },
   pet_titan: { name: 'Плюшевый Титан', skill: 'armory', price: 400, slot: 'pet', pet: { dmg: 0.1 } },
   pet_knight: { name: 'Плюшевый Рыцарь', skill: 'armory', price: 400, slot: 'pet', pet: { armor: 10 } }
 };
@@ -161,10 +227,10 @@ const IDLE_SEC = 1000;
 export const IDLE_ACTIONS = [
   { id: 'mine-rock', skill: 'mining', name: 'Порода', level: 1, time: 3 * IDLE_SEC, xp: 5, in: {}, out: { rock: 1 } },
   { id: 'mine-kazmie', skill: 'mining', name: 'Руда казми', level: 1, time: 3 * IDLE_SEC, xp: 6, in: {}, out: { kazmie_ore: 1 } },
-  { id: 'mine-ardon', skill: 'mining', name: 'Руда ардона', level: 10, time: 4 * IDLE_SEC, xp: 11, in: {}, out: { ardon_ore: 1 }, chance: { ardon_crystal: 0.02 } },
-  { id: 'mine-crystal', skill: 'mining', name: 'Кристаллы ардона', level: 25, time: 6 * IDLE_SEC, xp: 25, in: {}, out: { ardon_crystal: 1 }, chance: { efs_crystal: 0.02 } },
-  { id: 'mine-efs', skill: 'mining', name: 'Кристаллы EFS', level: 40, time: 8 * IDLE_SEC, xp: 45, in: {}, out: { efs_crystal: 1 }, chance: { anomaly: 0.02 } },
-  { id: 'mine-anomaly', skill: 'mining', name: 'Аномальные ядра', level: 55, time: 11 * IDLE_SEC, xp: 80, in: {}, out: { anomaly: 1 } },
+  { id: 'mine-ardon', skill: 'mining', name: 'Руда ардона', level: 10, time: 4 * IDLE_SEC, xp: 11, in: {}, out: { ardon_ore: 1 }, chance: { ardon_crystal: 0.02 }, risk: { fail: 0.05, dmg: 8 } },
+  { id: 'mine-crystal', skill: 'mining', name: 'Кристаллы ардона', level: 25, time: 6 * IDLE_SEC, xp: 25, in: {}, out: { ardon_crystal: 1 }, chance: { efs_crystal: 0.02 }, risk: { fail: 0.08, dmg: 15 } },
+  { id: 'mine-efs', skill: 'mining', name: 'Кристаллы EFS', level: 40, time: 8 * IDLE_SEC, xp: 45, in: {}, out: { efs_crystal: 1 }, chance: { anomaly: 0.02 }, risk: { fail: 0.1, dmg: 25 } },
+  { id: 'mine-anomaly', skill: 'mining', name: 'Аномальные ядра', level: 55, time: 11 * IDLE_SEC, xp: 80, in: {}, out: { anomaly: 1 }, risk: { fail: 0.12, dmg: 40 } },
 
   { id: 'smelt-kazmie', skill: 'smelting', name: 'Листы казми', level: 1, time: 3 * IDLE_SEC, xp: 6, in: { kazmie_ore: 2, rock: 1 }, out: { kazmie: 1 } },
   { id: 'smelt-ardon', skill: 'smelting', name: 'Слитки ардона', level: 10, time: 4 * IDLE_SEC, xp: 12, in: { ardon_ore: 2, rock: 1 }, out: { ardon: 1 } },
@@ -230,6 +296,43 @@ export const IDLE_ACTIONS = [
   { id: 'arm-titansuit', skill: 'armory', name: 'Скафандр «Титан»', level: 54, time: 12 * IDLE_SEC, xp: 85, in: { ardon_block: 5, core: 2 }, out: { titan_suit: 1 } },
   { id: 'arm-heatgun', skill: 'armory', name: 'Тепловая пушка', level: 56, time: 12 * IDLE_SEC, xp: 90, in: { core: 2, board_proto: 1 }, out: { heatgun: 1 } },
 
+  // пищеблок: стимуляторы отделов
+  { id: 'cook-stim-hydro', skill: 'kitchen', name: 'Удобрение АнКо', level: 10, time: 5 * IDLE_SEC, xp: 13, in: { grass: 5, mushroom: 2 }, out: { stim_hydro: 1 } },
+  { id: 'cook-stim-mining', skill: 'kitchen', name: 'Стабилизатор породы', level: 14, time: 5 * IDLE_SEC, xp: 16, in: { ardonwater: 2, ardon_crystal: 1 }, out: { stim_mining: 1 } },
+  { id: 'cook-stim-smelting', skill: 'kitchen', name: 'Флюс АнКо', level: 20, time: 5 * IDLE_SEC, xp: 20, in: { drink: 1, rock: 10 }, out: { stim_smelting: 1 } },
+  { id: 'cook-stim-kitchen', skill: 'kitchen', name: 'Рецептурный чип', level: 25, time: 6 * IDLE_SEC, xp: 25, in: { snacks: 3, board_other: 1 }, out: { stim_kitchen: 1 } },
+  { id: 'cook-stim-armory', skill: 'kitchen', name: 'Оружейная смазка', level: 32, time: 6 * IDLE_SEC, xp: 30, in: { ration: 1, kazmie: 3 }, out: { stim_armory: 1 } },
+  { id: 'cook-stim-science', skill: 'kitchen', name: 'Разгонный гель', level: 38, time: 7 * IDLE_SEC, xp: 36, in: { drink: 2, ardon_crystal: 2 }, out: { stim_science: 1 } },
+  { id: 'cook-stim-crypto', skill: 'kitchen', name: 'Хладагент', level: 45, time: 7 * IDLE_SEC, xp: 44, in: { ardonwine: 1, efs_crystal: 1 }, out: { stim_crypto: 1 } },
+  { id: 'cook-stim-contraband', skill: 'kitchen', name: 'Адреналин', level: 50, time: 8 * IDLE_SEC, xp: 55, in: { ardonvodka: 1, mimic: 1 }, out: { stim_contraband: 1 } },
+  { id: 'cook-stim-blackmarket', skill: 'kitchen', name: 'Фальшивые печати', level: 58, time: 9 * IDLE_SEC, xp: 70, in: { ardonvodka: 1, cryptodisk: 1 }, out: { stim_blackmarket: 1 } },
+
+  // фабрикатор: инструменты отделов
+  { id: 'build-tool-hydro', skill: 'science', name: 'Садовый пояс', level: 12, time: 6 * IDLE_SEC, xp: 18, in: { kazmie: 4, grass: 10 }, out: { tool_hydro: 1 } },
+  { id: 'build-tool-mining', skill: 'science', name: 'Шахтёрская разгрузка', level: 16, time: 6 * IDLE_SEC, xp: 22, in: { kazmie_plate: 2, ardon: 2 }, out: { tool_mining: 1 } },
+  { id: 'build-tool-smelting', skill: 'science', name: 'Термомаска', level: 22, time: 7 * IDLE_SEC, xp: 28, in: { ardon: 4, board_other: 2 }, out: { tool_smelting: 1 } },
+  { id: 'build-tool-kitchen', skill: 'science', name: 'Гарнитура шеф-повара', level: 28, time: 7 * IDLE_SEC, xp: 34, in: { board_console: 2, ardon: 2 }, out: { tool_kitchen: 1 } },
+  { id: 'build-tool-armory', skill: 'science', name: 'Ножны оружейника', level: 34, time: 8 * IDLE_SEC, xp: 42, in: { ardon_plate: 2, kazmie_plate: 2 }, out: { tool_armory: 1 } },
+  { id: 'build-tool-crypto', skill: 'science', name: 'Крипто-сейф', level: 40, time: 8 * IDLE_SEC, xp: 50, in: { board_crypto: 2, ardon_plate: 1 }, out: { tool_crypto: 1 } },
+  { id: 'build-tool-science', skill: 'science', name: 'Конфигуратор доступа', level: 44, time: 9 * IDLE_SEC, xp: 56, in: { board_engine: 1, ardon_block: 1 }, out: { tool_science: 1 } },
+  { id: 'build-tool-contraband', skill: 'science', name: 'Биомаска', level: 50, time: 9 * IDLE_SEC, xp: 64, in: { core: 1, mimic: 2 }, out: { tool_contraband: 1 } },
+  { id: 'build-tool-blackmarket', skill: 'science', name: 'Тяжёлый кейс', level: 56, time: 10 * IDLE_SEC, xp: 75, in: { core: 1, cryptokey: 1 }, out: { tool_blackmarket: 1 } },
+
+  // контрабанда: blood — сколько здоровья стоит партия
+  { id: 'smug-grenade', skill: 'contraband', name: 'Самодельные гранаты', level: 1, time: 4 * IDLE_SEC, xp: 14, in: { kazmie: 2, ardon_crystal: 1 }, out: { grenade: 2 }, blood: 5 },
+  { id: 'smug-cuffs', skill: 'contraband', name: 'Краденые наручники', level: 10, time: 4 * IDLE_SEC, xp: 20, in: { kazmie_plate: 1 }, out: { handcuffs: 1 }, blood: 6 },
+  { id: 'smug-botgrenade', skill: 'contraband', name: 'Бот-гранаты', level: 20, time: 5 * IDLE_SEC, xp: 32, in: { board_drill: 1, grenade: 1 }, out: { botgrenade: 1 }, blood: 10 },
+  { id: 'smug-c4', skill: 'contraband', name: 'Заряды C4', level: 35, time: 6 * IDLE_SEC, xp: 48, in: { efs_crystal: 2, ardon_plate: 1 }, out: { c4: 1 }, blood: 15 },
+  { id: 'smug-cluster', skill: 'contraband', name: 'Кассетные гранаты', level: 50, time: 7 * IDLE_SEC, xp: 70, in: { c4: 1, core: 1 }, out: { clustergrenade: 1 }, blood: 25 },
+  { id: 'smug-case', skill: 'contraband', name: 'Ящик взрывчатки', level: 60, time: 9 * IDLE_SEC, xp: 110, in: { clustergrenade: 2, board_proto: 1 }, out: { explocase: 1 }, blood: 40 },
+
+  // чёрный рынок
+  { id: 'bm-pen', skill: 'blackmarket', name: 'Ручки-флешки', level: 1, time: 5 * IDLE_SEC, xp: 16, in: { endcoin: 3 }, out: { flashpen: 1 } },
+  { id: 'bm-pda', skill: 'blackmarket', name: 'Левые КПК', level: 12, time: 6 * IDLE_SEC, xp: 26, in: { board_crypto: 1, board_console: 1 }, out: { greypda: 1 } },
+  { id: 'bm-wallet', skill: 'blackmarket', name: 'Подпольные кошельки', level: 25, time: 7 * IDLE_SEC, xp: 40, in: { cryptodisk: 1, endcoin: 5 }, out: { wallet: 1 } },
+  { id: 'bm-case', skill: 'blackmarket', name: 'Кейсы MiliGalax', level: 40, time: 9 * IDLE_SEC, xp: 62, in: { cryptokey: 1, ardon_block: 1 }, out: { mgcase: 1 } },
+  { id: 'bm-card', skill: 'blackmarket', name: 'Чёрные карты банка', level: 55, time: 12 * IDLE_SEC, xp: 100, in: { bankcard: 1, cryptokey: 1 }, out: { blackcard: 1 } },
+
   { id: 'crypto-terminal', skill: 'crypto', name: 'Майнинг на терминале', level: 1, time: 30 * IDLE_SEC, xp: 15, in: {}, out: { endcoin: 1 } },
   { id: 'crypto-farm', skill: 'crypto', name: 'Ферма на платах', level: 10, time: 12 * IDLE_SEC, xp: 20, in: { board_other: 1 }, out: { endcoin: 3 } },
   { id: 'crypto-rig', skill: 'crypto', name: 'Крипто-риг', level: 22, time: 14 * IDLE_SEC, xp: 35, in: { board_crypto: 1, board_console: 1 }, out: { cryptodisk: 1 } },
@@ -238,7 +341,17 @@ export const IDLE_ACTIONS = [
 ];
 
 // компаньон, которого можно найти в каждом отделе
-export const IDLE_SKILL_PETS = { mining: 'pet_ripsi', smelting: 'pet_engineer', hydro: 'pet_uma', kitchen: 'pet_catsoid', science: 'pet_cyclop', armory: 'pet_crab', crypto: 'pet_luma' };
+export const IDLE_SKILL_PETS = {
+  mining: 'pet_ripsi',
+  smelting: 'pet_engineer',
+  hydro: 'pet_uma',
+  kitchen: 'pet_catsoid',
+  science: 'pet_cyclop',
+  armory: 'pet_crab',
+  crypto: 'pet_luma',
+  contraband: 'pet_catsoid2',
+  blackmarket: 'pet_uma2'
+};
 
 /*
  * Враги. hp — здоровье, acc / eva — меткость и уклонение, hit — наибольший удар, speed — мс между ударами,
@@ -322,6 +435,30 @@ export const IDLE_UPGRADES = [
   { id: 'closetwall', skill: null, name: 'Стенной шкаф', level: 0, cost: 12000, items: { kazmie_plate: 10 }, bank: 25, desc: '+25 мест на складе' },
   { id: 'cratebig', skill: null, name: 'Склад ящиков', level: 0, cost: 40000, items: { ardon_block: 5 }, bank: 50, desc: '+50 мест на складе' },
 
+  // особые правила отделов
+  { id: 'tray1', skill: 'hydro', name: 'Гидропонный лоток', level: 20, cost: 4000, points: 50, items: { kazmie_plate: 5 }, trays: 1, desc: 'грядки дают урожай соседа слева' },
+  { id: 'tray2', skill: 'hydro', name: 'Второй лоток', level: 40, cost: 15000, points: 150, items: { ardon_plate: 5 }, trays: 1, desc: 'и соседа справа' },
+  { id: 'oven1', skill: 'kitchen', name: 'Термокамера', level: 15, cost: 3000, points: 40, items: { kazmie: 20 }, ovens: 1, desc: 'печь: ×2 к первому рецепту' },
+  { id: 'oven2', skill: 'kitchen', name: 'Плазменная печь', level: 35, cost: 12000, points: 120, items: { ardon_plate: 4 }, ovens: 1, desc: 'вторая печь' },
+  { id: 'oven3', skill: 'kitchen', name: 'Кухонный ИИ', level: 55, cost: 35000, points: 300, items: { core: 2 }, ovens: 1, desc: 'третья печь' },
+  { id: 'streak1', skill: 'smelting', name: 'Знамя смены', level: 20, cost: 4000, points: 50, items: { kazmie: 30 }, streak: 0.05, desc: 'серия ускоряет ещё на 5%' },
+  { id: 'streak2', skill: 'smelting', name: 'Верстак казми', level: 40, cost: 15000, points: 150, items: { kazmie_plate: 10 }, streak: 0.05, desc: 'и ещё на 5%' },
+
+  // скрытые отделы
+  { id: 'unlock-contraband', skill: null, name: 'Ключи от подпольной мастерской', level: 0, cost: 10000, points: 150, items: {}, unlock: 'contraband', desc: 'открывает отдел «Контрабанда»' },
+  { id: 'unlock-blackmarket', skill: null, name: 'Пароль чёрного рынка', level: 0, cost: 20000, points: 300, items: { cryptodisk: 3 }, unlock: 'blackmarket', desc: 'открывает отдел «Чёрный рынок»' },
+
+  // НИО и СБ
+  { id: 'rdserver1', skill: null, name: 'Сервер НИО', level: 0, cost: 4000, items: { board_console: 5 }, rp: 250, desc: '+250 мест в банке очков НИО' },
+  { id: 'rdserver2', skill: null, name: 'Портал данных', level: 0, cost: 20000, items: { core: 2 }, rp: 500, desc: '+500 мест в банке очков НИО' },
+  { id: 'huntradio', skill: null, combat: true, name: 'Рация СБ', level: 0, cost: 6000, items: {}, huntRolls: 1, desc: '+1 замена контракта СБ' },
+
+  // хроно
+  { id: 'chrono1', skill: null, name: 'Хроно-аккумулятор', level: 0, cost: 5000, points: 50, items: {}, chrono: 12 * 60 * 60 * 1000, desc: 'хроно-банк +12 ч' },
+  { id: 'chrono2', skill: null, name: 'Хроно-ядро', level: 0, cost: 20000, points: 200, items: { core: 2 }, chrono: 24 * 60 * 60 * 1000, desc: 'хроно-банк +24 ч' },
+  { id: 'speed75', skill: null, name: 'Разгон ×7,5', level: 0, cost: 8000, points: 100, items: {}, unlockSpeed: 7.5, desc: 'хроно-ускорение ×7,5' },
+  { id: 'speed10', skill: null, name: 'Разгон ×10', level: 0, cost: 25000, points: 300, items: { board_proto: 1 }, unlockSpeed: 10, desc: 'хроно-ускорение ×10' },
+
   // бой
   { id: 'autoeat', skill: null, combat: true, name: 'Автодоктор', level: 0, cost: 2000, items: {}, desc: 'сам лечит из слота «еда», когда ОЗ меньше половины' },
   { id: 'foodsave', skill: null, combat: true, name: 'Экономный паёк', level: 0, cost: 6000, items: { ration: 10 }, desc: '20% шанс не потратить аптечку или еду' },
@@ -333,7 +470,9 @@ export const IDLE_UPGRADES = [
   { id: 'buy-medkit', skill: null, give: { medkit: 5 }, name: 'Аптечки АнКо ×5', level: 0, cost: 300, items: {} },
   { id: 'buy-ammo', skill: null, give: { ammo_pistol: 100 }, name: 'Патроны 35 мм ×100', level: 0, cost: 150, items: {} },
   { id: 'buy-knife', skill: null, give: { knife: 1 }, name: 'Нож АнКо', level: 0, cost: 120, items: {} },
-  { id: 'buy-keycard', skill: null, give: { keycard: 1 }, name: 'Ключ-карта сектора', level: 0, cost: 2500, items: {} }
+  { id: 'buy-keycard', skill: null, give: { keycard: 1 }, name: 'Ключ-карта сектора', level: 0, cost: 2500, items: {} },
+  { id: 'buy-stims', skill: null, give: { stim_mining: 3 }, name: 'Стабилизаторы ×3 (за очки НИО)', level: 0, cost: 0, points: 60, items: {} },
+  { id: 'call-goliath', skill: null, fight: 'goliath', name: 'Сигнал Голиафу', level: 0, cost: 6000, items: {}, desc: 'сразу начинает бой с Голиафом, без ключ-карты' }
 ];
 
 export const IDLE_SKILL = Object.fromEntries(IDLE_SKILLS.map((skill) => [skill.id, skill]));
@@ -341,18 +480,26 @@ export const IDLE_ACTION = Object.fromEntries(IDLE_ACTIONS.map((action) => [acti
 export const IDLE_UPGRADE = Object.fromEntries(IDLE_UPGRADES.map((upgrade) => [upgrade.id, upgrade]));
 export const IDLE_ZONE = Object.fromEntries(IDLE_ZONES.map((zone) => [zone.id, zone]));
 export const IDLE_BOSS = Object.fromEntries(IDLE_BOSSES.map((boss) => [boss.id, boss]));
-const IDLE_ALL_SKILLS = [...IDLE_SKILLS.map((skill) => skill.id), ...IDLE_COMBAT.map((skill) => skill.id)];
+export const IDLE_ALL_SKILLS = [...IDLE_SKILLS, ...IDLE_COMBAT, ...IDLE_EXTRA].map((skill) => skill.id);
 export const IDLE_FOCUS = ['accuracy', 'power', 'evasion'];
+const IDLE_CHRONO_ONLINE_MS = 5 * 60 * 1000; // ускорение тратится только пока консоль открыта (между запросами не дольше 5 мин)
+
+/** Покупку можно повторять (расходники и вызов босса). */
+export const idleRepeatable = (upgrade) => Boolean(upgrade.give || upgrade.fight);
+
+/** Работы отдела по порядку. */
+export const idleSkillActions = (skill) => IDLE_ACTIONS.filter((action) => action.skill === skill);
 
 /* ---------- уровни ---------- */
 
 export const IDLE_MAX_LEVEL = 99;
+const IDLE_VIRTUAL_MAX = 120;
 
-// опыт до уровня: каждый следующий уровень дороже предыдущего примерно на 10%
+// опыт до уровня: каждый следующий уровень дороже предыдущего примерно на 10%; после 99 — «виртуальные» уровни для настроек
 const IDLE_XP_TABLE = (() => {
   const table = [0, 0];
   let points = 0;
-  for (let level = 1; level < IDLE_MAX_LEVEL; level += 1) {
+  for (let level = 1; level < IDLE_VIRTUAL_MAX; level += 1) {
     points += Math.floor(level + 300 * 2 ** (level / 7));
     table.push(Math.floor(points / 8));
   }
@@ -364,6 +511,13 @@ export const idleXpFor = (level) => IDLE_XP_TABLE[Math.max(1, Math.min(IDLE_MAX_
 export function idleLevelOf(xp) {
   let level = 1;
   while (level < IDLE_MAX_LEVEL && xp >= IDLE_XP_TABLE[level + 1]) level += 1;
+  return level;
+}
+
+/** Уровень сверх 99 — только для показа (настройка «виртуальные уровни»). */
+export function idleVirtualLevelOf(xp) {
+  let level = 1;
+  while (level < IDLE_VIRTUAL_MAX && xp >= IDLE_XP_TABLE[level + 1]) level += 1;
   return level;
 }
 
@@ -386,6 +540,11 @@ const idleRoll = (state, from, to) => from + Math.floor(idleRandom(state) * (to 
 
 /* ---------- состояние ---------- */
 
+/*
+ * Время в состоянии — «игровые часы» g: они идут как настоящие, но быстрее под хроно-ускорением
+ * и стоят, когда игрок отсутствует дольше idleOfflineCap. Все отметки работ и боя (since, pNext, hpT…) — по g.
+ * t — настоящее время последнего расчёта.
+ */
 export function idleNewState(now, seed = 1) {
   return {
     v: IDLE_VERSION,
@@ -406,40 +565,71 @@ export function idleNewState(now, seed = 1) {
     dust: 0,
     earned: 0,
     seed: seed >>> 0,
-    t: now
+    t: now,
+    g: now,
+    stims: {},
+    tools: {},
+    streak: null,
+    rp: 0,
+    bounty: null,
+    hunt: null,
+    huntRolls: IDLE_HUNT_ROLLS,
+    chrono: 0,
+    speed: 1,
+    shares: 0,
+    resets: 0,
+    seen: { items: {}, enemies: {} },
+    time: {},
+    opt: { autoeat: true, virtual: false }
   };
 }
 
 const idleNum = (value, fallback = 0) => (Number.isFinite(Number(value)) ? Number(value) : fallback);
+const idleCount = (value) => Math.max(0, Math.floor(idleNum(value)));
 
 /** Восстанавливает состояние из JSON, отбрасывая всё незнакомое (старые версии, ручные правки). */
 export function idleCleanState(raw, now, seed = 1) {
   const state = idleNewState(now, seed);
   if (!raw || typeof raw !== 'object') return state;
+  const g = idleNum(raw.g, idleNum(raw.t, now)); // у старых сохранений игровые часы совпадали с настоящими
   for (const id of IDLE_ALL_SKILLS) {
     const xp = idleNum(raw.xp?.[id]);
     if (xp > 0) state.xp[id] = Math.floor(xp);
+    const time = idleNum(raw.time?.[id]);
+    if (time > 0) state.time[id] = Math.floor(time);
   }
+  if (idleNum(raw.time?.combat) > 0) state.time.combat = Math.floor(raw.time.combat);
   for (const id of Object.keys(IDLE_ITEMS)) {
-    const qty = idleNum(raw.items?.[id]);
-    if (qty > 0) state.items[id] = Math.floor(qty);
-    const loot = idleNum(raw.loot?.[id]);
-    if (loot > 0) state.loot[id] = Math.floor(loot);
+    const qty = idleCount(raw.items?.[id]);
+    if (qty > 0) state.items[id] = qty;
+    const loot = idleCount(raw.loot?.[id]);
+    if (loot > 0) state.loot[id] = loot;
+    if (raw.seen?.items?.[id] || qty > 0 || loot > 0) state.seen.items[id] = 1;
   }
   for (const slot of IDLE_SLOTS) {
     const piece = raw.eq?.[slot.id];
-    if (piece && IDLE_ITEMS[piece.id]?.slot === slot.id) state.eq[slot.id] = { id: piece.id, n: Math.max(1, Math.floor(idleNum(piece.n, 1))) };
+    if (piece && IDLE_ITEMS[piece.id]?.slot === slot.id) {
+      state.eq[slot.id] = { id: piece.id, n: Math.max(1, idleCount(piece.n)) };
+      state.seen.items[piece.id] = 1;
+    }
+  }
+  for (const skill of IDLE_SKILLS) {
+    const stim = raw.stims?.[skill.id];
+    if (stim && IDLE_ITEMS[stim.id]?.stim?.skill === skill.id && idleCount(stim.n) > 0) state.stims[skill.id] = { id: stim.id, n: Math.min(IDLE_STIM_CHARGES, idleCount(stim.n)) };
+    const tool = raw.tools?.[skill.id];
+    if (IDLE_ITEMS[tool]?.tool?.skill === skill.id) state.tools[skill.id] = tool;
   }
   for (const action of IDLE_ACTIONS) {
-    const count = idleNum(raw.mastery?.[action.id]);
-    if (count > 0) state.mastery[action.id] = Math.floor(count);
+    const count = idleCount(raw.mastery?.[action.id]);
+    if (count > 0) state.mastery[action.id] = count;
   }
   for (const id of Object.keys(IDLE_ENEMIES)) {
-    const count = idleNum(raw.kills?.[id]);
-    if (count > 0) state.kills[id] = Math.floor(count);
+    const count = idleCount(raw.kills?.[id]);
+    if (count > 0) state.kills[id] = count;
+    if (raw.seen?.enemies?.[id] || count > 0) state.seen.enemies[id] = 1;
   }
-  if (Array.isArray(raw.up)) state.up = raw.up.filter((id, index) => IDLE_UPGRADE[id] && !IDLE_UPGRADE[id].give && raw.up.indexOf(id) === index);
-  if (raw.act && IDLE_ACTION[raw.act.id] && Number.isFinite(raw.act.since)) state.act = { id: raw.act.id, since: Math.min(now, raw.act.since) };
+  if (Array.isArray(raw.up)) state.up = raw.up.filter((id, index) => IDLE_UPGRADE[id] && !idleRepeatable(IDLE_UPGRADE[id]) && raw.up.indexOf(id) === index);
+  if (raw.act && IDLE_ACTION[raw.act.id] && Number.isFinite(raw.act.since)) state.act = { id: raw.act.id, since: Math.min(g, raw.act.since) };
   const fight = raw.fight;
   if (fight && (IDLE_ZONE[fight.zone] || IDLE_BOSS[fight.boss]) && Number.isFinite(fight.t)) {
     state.fight = {
@@ -447,25 +637,41 @@ export function idleCleanState(raw, now, seed = 1) {
       boss: IDLE_ZONE[fight.zone] ? null : fight.boss,
       enemy: IDLE_ENEMIES[fight.enemy] ? fight.enemy : null,
       ehp: idleNum(fight.ehp),
-      pNext: idleNum(fight.pNext, now),
-      eNext: idleNum(fight.eNext, now),
-      respawn: idleNum(fight.respawn, now),
+      pNext: idleNum(fight.pNext, g),
+      eNext: idleNum(fight.eNext, g),
+      respawn: idleNum(fight.respawn, g),
       eatReady: idleNum(fight.eatReady),
-      reg: idleNum(fight.reg, now),
-      t: Math.min(now, fight.t)
+      reg: idleNum(fight.reg, g),
+      t: Math.min(g, fight.t)
     };
     state.act = null; // одно занятие за раз
   }
+  if (raw.streak && IDLE_ACTION[raw.streak.id]) state.streak = { id: raw.streak.id, n: idleCount(raw.streak.n) };
+  const bounty = raw.bounty;
+  if (bounty && typeof bounty.items === 'object') {
+    const items = Object.fromEntries(Object.entries(bounty.items).filter(([id, n]) => IDLE_ITEMS[id] && idleCount(n) > 0).map(([id, n]) => [id, idleCount(n)]));
+    if (Object.keys(items).length) state.bounty = { items, points: idleCount(bounty.points), xp: idleCount(bounty.xp) };
+  }
+  const hunt = raw.hunt;
+  if (hunt && IDLE_ENEMIES[hunt.enemy] && !IDLE_ENEMIES[hunt.enemy].boss) state.hunt = { enemy: hunt.enemy, need: Math.max(1, idleCount(hunt.need)), done: idleCount(hunt.done) };
   state.hp = Math.max(1, Math.floor(idleNum(raw.hp, 100)));
-  state.hpT = Math.min(now, idleNum(raw.hpT, now));
+  state.hpT = Math.min(g, idleNum(raw.hpT, g));
   state.focus = IDLE_FOCUS.includes(raw.focus) ? raw.focus : 'accuracy';
-  state.deaths = Math.max(0, Math.floor(idleNum(raw.deaths)));
+  state.deaths = idleCount(raw.deaths);
   const death = raw.lastDeath;
   if (death && (death.item === null || IDLE_ITEMS[death.item])) state.lastDeath = { item: death.item, enemy: IDLE_ENEMIES[death.enemy] ? death.enemy : null, t: idleNum(death.t) };
   state.dust = Math.max(0, Math.min(1, idleNum(raw.dust)));
-  state.earned = Math.max(0, Math.floor(idleNum(raw.earned)));
+  state.earned = idleCount(raw.earned);
   state.seed = Number.isFinite(raw.seed) ? raw.seed >>> 0 : seed >>> 0;
   state.t = idleNum(raw.t, now);
+  state.g = g;
+  state.rp = Math.min(idleRpMax(state), idleCount(raw.rp));
+  state.huntRolls = Math.min(idleHuntRollsMax(state), raw.huntRolls === undefined ? IDLE_HUNT_ROLLS : idleCount(raw.huntRolls));
+  state.chrono = Math.min(idleChronoMax(state), idleCount(raw.chrono));
+  state.speed = idleSpeeds(state).includes(raw.speed) ? raw.speed : 1;
+  state.shares = idleCount(raw.shares);
+  state.resets = idleCount(raw.resets);
+  state.opt = { autoeat: raw.opt?.autoeat !== false, virtual: raw.opt?.virtual === true };
   state.hp = Math.min(state.hp, idleStats(state).maxHp);
   return state;
 }
@@ -482,22 +688,87 @@ export const idleBankSize = (state) => IDLE_BANK_BASE + idleSumUp(state, 'bank')
 export const idleLootSize = (state) => IDLE_LOOT_BASE + idleSumUp(state, 'loot');
 export const idleBankUsed = (state) => Object.keys(state.items).length;
 export const idleBankHasRoom = (state, id) => (state.items[id] ?? 0) > 0 || idleBankUsed(state) < idleBankSize(state);
+export const idleRpMax = (state) => IDLE_RP_BASE + idleSumUp(state, 'rp');
+export const idleChronoMax = (state) => IDLE_CHRONO_BASE + idleSumUp(state, 'chrono');
+export const idleHuntRollsMax = (state) => IDLE_HUNT_ROLLS + idleSumUp(state, 'huntRolls');
+export const idleSpeeds = (state) => IDLE_SPEEDS.filter((speed) => speed <= 5 || state.up.some((id) => (IDLE_UPGRADE[id]?.unlockSpeed ?? 0) >= speed));
+/** Бонус привилегированных акций: +2% к скорости и опыту за каждую. */
+export const idleShareBoost = (state) => 1 + 0.02 * state.shares;
+
+/** Открыт ли отдел (скрытые отделы открываются покупкой). */
+export function idleUnlocked(state, skill) {
+  const lock = IDLE_SKILL[skill]?.locked;
+  return !lock || state.up.includes(lock);
+}
 
 function idleAddItem(state, id, n) {
   state.items[id] = (state.items[id] ?? 0) + n;
   if (state.items[id] <= 0) delete state.items[id];
+  else state.seen.items[id] = 1;
+}
+
+/** Начислить опыт (с бонусом акций) и записать в отчёт; возвращает, вырос ли уровень. */
+function idleGainXp(state, skill, amount, report) {
+  const xp = Math.round(amount * idleShareBoost(state));
+  if (xp <= 0) return false;
+  const before = idleLevelOf(state.xp[skill] ?? 0);
+  state.xp[skill] = (state.xp[skill] ?? 0) + xp;
+  if (report) report.xp[skill] = (report.xp[skill] ?? 0) + xp;
+  return idleLevelOf(state.xp[skill]) !== before;
 }
 
 const idlePetOf = (state) => IDLE_ITEMS[state.eq.pet?.id]?.pet ?? null;
+export const idleStimOf = (state, skill) => IDLE_ITEMS[state.stims[skill]?.id]?.stim ?? null;
+export const idleToolOf = (state, skill) => IDLE_ITEMS[state.tools[skill]]?.tool ?? null;
 
-/** Длительность цикла: снабжение, компаньон и мастерство. */
+/** Ускорение серии плавильни (0…предел). */
+export function idleStreakBonus(state, action) {
+  if (action.skill !== 'smelting' || state.streak?.id !== action.id) return 0;
+  const cap = 0.1 + idleSumUp(state, 'streak') + (idleToolOf(state, 'smelting')?.streak ?? 0);
+  return Math.min(cap, 0.01 * Math.floor(state.streak.n / 5));
+}
+
+/** Длительность цикла: снабжение, компаньон, мастерство, инструмент, серия и акции. */
 export function idleActionTime(state, action) {
   let factor = state.up.reduce((product, id) => (IDLE_UPGRADE[id]?.skill === action.skill ? product * (IDLE_UPGRADE[id].speed ?? 1) : product), 1);
   const pet = idlePetOf(state);
   if (pet?.skill === action.skill) factor *= pet.speed;
   factor *= 1 - 0.01 * idleMasteryOf(state.mastery[action.id]);
+  factor *= idleToolOf(state, action.skill)?.time ?? 1;
+  factor *= 1 - idleStreakBonus(state, action);
+  factor /= idleShareBoost(state);
   return Math.max(500, Math.round(action.time * factor));
 }
+
+/** Множитель печей пищеблока для рецепта (×2 за каждую печь, начиная с младших рецептов). */
+export function idleOvenMultiplier(state, action) {
+  if (action.skill !== 'kitchen') return 1;
+  const tier = IDLE_ACTIONS.filter((entry) => entry.skill === 'kitchen' && !entry.id.startsWith('cook-stim')).indexOf(action) + 1;
+  if (tier < 1) return 1;
+  return 2 ** Math.max(0, idleSumUp(state, 'ovens') - tier + 1);
+}
+
+/** Соседние грядки, которые дают урожай вместе с выбранной (лотки оранжереи). */
+export function idleTrayNeighbours(state, action) {
+  if (action.skill !== 'hydro') return [];
+  const trays = idleSumUp(state, 'trays');
+  const list = idleSkillActions('hydro');
+  const index = list.indexOf(action);
+  const level = idleSkillLevel(state, 'hydro');
+  return [trays >= 1 ? list[index - 1] : null, trays >= 2 ? list[index + 1] : null].filter((entry) => entry && entry.level <= level);
+}
+
+/** Что даёт один удачный цикл (без случайных бонусов). */
+export function idleOutputs(state, action) {
+  const out = {};
+  const mult = idleOvenMultiplier(state, action);
+  for (const [id, n] of Object.entries(action.out)) out[id] = n * mult;
+  for (const other of idleTrayNeighbours(state, action)) for (const [id, n] of Object.entries(other.out)) out[id] = (out[id] ?? 0) + n;
+  return out;
+}
+
+/** Сколько здоровья стоит партия контрабанды. */
+export const idleBloodCost = (state, action) => (action.blood ? Math.max(1, Math.round(action.blood * (idleStimOf(state, action.skill)?.blood ?? 1))) : 0);
 
 /** Сколько полных циклов хватит материалов на складе. */
 export function idleAffordable(state, action) {
@@ -506,11 +777,84 @@ export function idleAffordable(state, action) {
   return most;
 }
 
-/** Почему действие нельзя начать: null — можно. */
+/** Почему действие нельзя начать или продолжить: null — можно. */
 export function idleCannotStart(state, action) {
-  if (idleSkillLevel(state, action.skill) < action.level) return 'level';
+  if (!idleUnlocked(state, action.skill)) return 'locked';
+  if (idleSkillLevel(state, action.skill) < action.level && !idleStimOf(state, action.skill)?.anyLevel) return 'level';
   if (idleAffordable(state, action) < 1) return 'materials';
   if (Object.keys(action.out).some((id) => !idleBankHasRoom(state, id))) return 'bank';
+  if (action.blood && state.hp <= idleBloodCost(state, action)) return 'hurt';
+  if (action.risk && !idleStimOf(state, action.skill)?.noRisk && state.hp <= action.risk.dmg * (idleToolOf(state, action.skill)?.riskDmg ?? 1)) return 'hurt';
+  return null;
+}
+
+/** Начать работу (останавливает бой). Серия плавильни сбрасывается, если работа другая. */
+export function idleStartAction(state, action) {
+  const why = idleCannotStart(state, action);
+  if (why && why !== 'hurt') return why; // раненый боец начнёт, когда отлежится
+  if (state.act?.id === action.id) return null;
+  idleStop(state);
+  state.act = { id: action.id, since: state.g };
+  if (state.streak?.id !== action.id) state.streak = action.skill === 'smelting' ? { id: action.id, n: 0 } : state.streak;
+  return null;
+}
+
+/* ---------- стимуляторы и инструменты ---------- */
+
+/** Положить стимулятор в отдел: берётся одна штука со склада, прежний полный возвращается. */
+export function idleSetStim(state, skill, id) {
+  const item = IDLE_ITEMS[id];
+  if (!IDLE_SKILL[skill] || item?.stim?.skill !== skill) return 'slot';
+  if (!(state.items[id] > 0)) return 'no-items';
+  const old = state.stims[skill];
+  if (old && old.n >= IDLE_STIM_CHARGES) idleAddItem(state, old.id, 1);
+  idleAddItem(state, id, -1);
+  state.stims[skill] = { id, n: IDLE_STIM_CHARGES };
+  return null;
+}
+
+export function idleClearStim(state, skill) {
+  const old = state.stims[skill];
+  if (!old) return 'empty';
+  if (old.n >= IDLE_STIM_CHARGES) {
+    if (!idleBankHasRoom(state, old.id)) return 'bank';
+    idleAddItem(state, old.id, 1);
+  }
+  delete state.stims[skill];
+  return null;
+}
+
+/** Потратить заряд; кончился — со склада берётся следующий такой же. */
+function idleSpendStim(state, skill) {
+  const stim = state.stims[skill];
+  if (!stim) return;
+  stim.n -= 1;
+  if (stim.n > 0) return;
+  if (state.items[stim.id] > 0) {
+    idleAddItem(state, stim.id, -1);
+    stim.n = IDLE_STIM_CHARGES;
+  } else {
+    delete state.stims[skill];
+  }
+}
+
+export function idleSetTool(state, skill, id) {
+  const item = IDLE_ITEMS[id];
+  if (!IDLE_SKILL[skill] || item?.tool?.skill !== skill) return 'slot';
+  if (!(state.items[id] > 0)) return 'no-items';
+  const old = state.tools[skill];
+  idleAddItem(state, id, -1);
+  if (old) idleAddItem(state, old, 1);
+  state.tools[skill] = id;
+  return null;
+}
+
+export function idleClearTool(state, skill) {
+  const old = state.tools[skill];
+  if (!old) return 'empty';
+  if (!idleBankHasRoom(state, old)) return 'bank';
+  idleAddItem(state, old, 1);
+  delete state.tools[skill];
   return null;
 }
 
@@ -588,16 +932,20 @@ export function idleUnequip(state, slotId) {
   return null;
 }
 
-/** Вне боя ОЗ восстанавливаются сами. */
-function idleRegen(state, now) {
-  if (!state.fight) {
-    const ticks = Math.floor(Math.max(0, now - state.hpT) / IDLE_REGEN_MS);
-    state.hp = Math.min(idleStats(state).maxHp, state.hp + ticks);
-    state.hpT += ticks * IDLE_REGEN_MS;
-    if (state.hpT < now - IDLE_REGEN_MS) state.hpT = now;
-  } else {
-    state.hpT = now;
+/** Вне боя ОЗ восстанавливаются сами (по игровым часам). */
+function idleRegen(state, at) {
+  if (state.fight) {
+    state.hpT = at;
+    return;
   }
+  const max = idleStats(state).maxHp;
+  if (state.hp >= max) {
+    state.hpT = Math.max(state.hpT, at);
+    return;
+  }
+  const ticks = Math.floor(Math.max(0, at - state.hpT) / IDLE_REGEN_MS);
+  state.hp = Math.min(max, state.hp + ticks);
+  state.hpT += ticks * IDLE_REGEN_MS;
 }
 
 /** Съесть из слота «еда»; null — съедено, иначе причина. */
@@ -614,28 +962,29 @@ function idleEatAt(state, at) {
   return null;
 }
 
-export function idleEat(state, now) {
-  if (state.fight && state.fight.eatReady > now) return 'cooldown';
-  return idleEatAt(state, now);
+export function idleEat(state) {
+  if (state.fight && state.fight.eatReady > state.g) return 'cooldown';
+  return idleEatAt(state, state.g);
 }
 
-/** Почему бой нельзя начать: null — можно. */
-export function idleCannotFight(state, target) {
+/** Почему бой нельзя начать: null — можно. free — вызов босса покупкой, без ключ-карт. */
+export function idleCannotFight(state, target, free = false) {
   const boss = IDLE_BOSS[target];
   if (!boss && !IDLE_ZONE[target]) return 'bad-value';
   const stats = idleStats(state);
   if (stats.ranged && stats.ammo !== 'energy' && IDLE_ITEMS[state.eq.ammo?.id]?.kind !== stats.ammo) return 'ammo';
-  if (!boss) return null;
+  if (!boss || free) return null;
   for (const [id, need] of Object.entries(boss.key)) if ((state.items[id] ?? 0) < need) return 'key';
   return null;
 }
 
-export function idleStartFight(state, target, now) {
-  const why = idleCannotFight(state, target);
+export function idleStartFight(state, target, free = false) {
+  const why = idleCannotFight(state, target, free);
   if (why) return why;
+  const now = state.g;
   idleRegen(state, now);
   const boss = IDLE_BOSS[target];
-  if (boss) for (const [id, need] of Object.entries(boss.key)) idleAddItem(state, id, -need);
+  if (boss && !free) for (const [id, need] of Object.entries(boss.key)) idleAddItem(state, id, -need);
   state.act = null;
   state.fight = { zone: boss ? null : target, boss: boss ? target : null, enemy: null, ehp: 0, pNext: now, eNext: now, respawn: now + 500, eatReady: 0, reg: now, t: now };
   state.hpT = now;
@@ -643,10 +992,10 @@ export function idleStartFight(state, target, now) {
 }
 
 /** Остановить работу или бой. */
-export function idleStop(state, now) {
+export function idleStop(state) {
   if (state.fight) {
     state.fight = null;
-    state.hpT = now;
+    state.hpT = state.g;
   }
   state.act = null;
 }
@@ -664,6 +1013,7 @@ function idleAddLoot(state, id, n, report) {
     return;
   }
   state.loot[id] = (state.loot[id] ?? 0) + n;
+  state.seen.items[id] = 1;
   report.loot[id] = (report.loot[id] ?? 0) + n;
 }
 
@@ -687,18 +1037,109 @@ function idleDie(state, at, enemy, report) {
   report.stopped = 'death';
 }
 
-/** Бой от fight.t до `end`: удары по очереди, добыча, опыт, еда, смерть. */
+/* ---------- контракты СБ ---------- */
+
+/** Новый контракт: враг из зоны по уровню охоты, 10 + уровень/2 убийств. */
+function idleNewHunt(state) {
+  const level = idleSkillLevel(state, 'hunting');
+  const zones = IDLE_ZONES.slice(0, Math.min(IDLE_ZONES.length, 1 + Math.floor(level / 12)));
+  const pool = zones.flatMap((zone) => zone.enemies);
+  return { enemy: pool[Math.floor(idleRandom(state) * pool.length)], need: 10 + Math.floor(level / 2), done: 0 };
+}
+
+/** Награда за контракт: опыт охоты и ЕндКоины. */
+export function idleHuntReward(hunt) {
+  const enemy = IDLE_ENEMIES[hunt.enemy];
+  return { xp: Math.round(hunt.need * (enemy.hp * 0.3 + 20)), coins: hunt.need };
+}
+
+function idleHuntKill(state, enemy, report) {
+  const hunt = state.hunt;
+  if (!hunt || hunt.enemy !== enemy) return;
+  hunt.done += 1;
+  if (hunt.done < hunt.need) return;
+  const reward = idleHuntReward(hunt);
+  idleGainXp(state, 'hunting', reward.xp, report);
+  idleAddLoot(state, 'endcoin', reward.coins, report);
+  report.hunts = (report.hunts ?? 0) + 1;
+  state.hunt = idleNewHunt(state);
+  state.huntRolls = idleHuntRollsMax(state);
+}
+
+/** Заменить контракт (тратит одну замену). */
+export function idleRerollHunt(state) {
+  if (state.huntRolls < 1) return 'rolls';
+  state.huntRolls -= 1;
+  state.hunt = idleNewHunt(state);
+  return null;
+}
+
+/* ---------- заказы НИО ---------- */
+
+// по уровню НИО: чем выше, тем дороже товары в заказе
+const IDLE_BOUNTY_POOLS = [
+  ['rock', 'kazmie_ore', 'grass', 'kazmie', 'ardonwater', 'mushroom'],
+  ['ardon_ore', 'ardon', 'snacks', 'board_other', 'knife', 'helmet', 'ammo_pistol'],
+  ['ardon_crystal', 'kazmie_plate', 'ballflower', 'drink', 'board_console', 'medkit', 'vest', 'endcoin'],
+  ['efs_crystal', 'ardon_plate', 'vine', 'ration', 'board_drill', 'board_crypto', 'grenade', 'sabre'],
+  ['ardon_block', 'core', 'mimic', 'ardonvodka', 'board_engine', 'cryptokey', 'c4', 'granite']
+];
+
+function idleNewBounty(state) {
+  const tier = Math.min(IDLE_BOUNTY_POOLS.length, 1 + Math.floor(idleSkillLevel(state, 'research') / 10));
+  const pool = IDLE_BOUNTY_POOLS[tier - 1].filter((id) => idleUnlocked(state, IDLE_ITEMS[id].skill));
+  const wanted = Math.min(pool.length, tier === 1 ? 2 : 3);
+  const items = {};
+  let value = 0;
+  while (Object.keys(items).length < wanted) {
+    const id = pool[Math.floor(idleRandom(state) * pool.length)];
+    if (items[id]) continue;
+    const target = 15 * tier ** 1.5 * (0.7 + idleRandom(state) * 0.6);
+    items[id] = Math.max(1, Math.round(target / IDLE_ITEMS[id].price));
+    value += items[id] * IDLE_ITEMS[id].price;
+  }
+  const points = Math.max(10, Math.round(value * 0.8));
+  return { items, points, xp: points * 4 };
+}
+
+/** Сдать заказ: предметы уходят со склада, очки — в банк НИО (лишнее сгорает), опыт — в НИО. */
+export function idleSubmitBounty(state, report) {
+  const bounty = state.bounty;
+  if (!bounty) return 'empty';
+  for (const [id, n] of Object.entries(bounty.items)) if ((state.items[id] ?? 0) < n) return 'materials';
+  for (const [id, n] of Object.entries(bounty.items)) idleAddItem(state, id, -n);
+  state.rp = Math.min(idleRpMax(state), state.rp + bounty.points);
+  idleGainXp(state, 'research', bounty.xp, report);
+  state.bounty = idleNewBounty(state);
+  return null;
+}
+
+/** Замена заказа стоит 25 очков НИО (или все, что есть, если их меньше). */
+export const idleBountyRerollCost = (state) => Math.min(25, state.rp);
+
+export function idleRerollBounty(state) {
+  state.rp -= idleBountyRerollCost(state);
+  state.bounty = idleNewBounty(state);
+  return null;
+}
+
+/* ---------- расчёт времени ---------- */
+
+/** Бой от fight.t до `end` (игровые часы): удары по очереди, добыча, опыт, еда, смерть. */
 function idleSettleFight(state, end, report) {
   const fight = state.fight;
+  const start = fight.t;
   let stats = idleStats(state);
   const xpBoost = 1 + idleSumUp(state, 'combatXp');
-  const autoEat = state.up.includes('autoeat');
+  const autoEat = state.up.includes('autoeat') && state.opt.autoeat;
   let events = 0;
+  let stopAt = end;
   while (state.fight && events < IDLE_MAX_EVENTS) {
     events += 1;
     if (!fight.enemy) {
       if (fight.respawn > end) break;
       fight.enemy = idlePickEnemy(state);
+      state.seen.enemies[fight.enemy] = 1;
       fight.ehp = IDLE_ENEMIES[fight.enemy].hp;
       fight.pNext = fight.respawn + stats.speed;
       fight.eNext = fight.respawn + IDLE_ENEMIES[fight.enemy].speed;
@@ -706,6 +1147,7 @@ function idleSettleFight(state, end, report) {
     const enemy = IDLE_ENEMIES[fight.enemy];
     const at = Math.min(fight.pNext, fight.eNext);
     if (at > end) break;
+    stopAt = at;
     if (at - fight.reg >= IDLE_FIGHT_REGEN_MS) {
       const ticks = Math.floor((at - fight.reg) / IDLE_FIGHT_REGEN_MS);
       state.hp = Math.min(stats.maxHp, state.hp + ticks);
@@ -729,15 +1171,12 @@ function idleSettleFight(state, end, report) {
         const damage = Math.min(fight.ehp, idleArmorCut(idleRoll(state, 1, stats.maxHit), enemy.armor));
         fight.ehp -= damage;
         const skill = state.focus === 'power' && stats.ranged ? 'ranged' : state.focus;
-        const xp = Math.round(damage * 1.2 * xpBoost);
-        const before = idleLevelOf(state.xp[skill] ?? 0);
-        state.xp[skill] = (state.xp[skill] ?? 0) + xp;
-        if (idleLevelOf(state.xp[skill]) !== before) stats = idleStats(state); // новый уровень — сразу в силе
-        report.xp[skill] = (report.xp[skill] ?? 0) + xp;
+        if (idleGainXp(state, skill, damage * 1.2 * xpBoost, report)) stats = idleStats(state); // новый уровень — сразу в силе
         if (fight.ehp <= 0) {
           state.kills[fight.enemy] = (state.kills[fight.enemy] ?? 0) + 1;
           report.kills[fight.enemy] = (report.kills[fight.enemy] ?? 0) + 1;
           for (const [id, from, to, chance] of enemy.drops) if (idleRandom(state) < chance) idleAddLoot(state, id, idleRoll(state, from, to), report);
+          idleHuntKill(state, fight.enemy, report);
           if (enemy.boss) {
             state.fight = null;
             state.hpT = at;
@@ -764,93 +1203,125 @@ function idleSettleFight(state, end, report) {
       }
     }
   }
-  if (state.fight) fight.t = end;
+  if (state.fight) {
+    fight.t = end;
+    stopAt = end;
+  }
+  state.time.combat = (state.time.combat ?? 0) + Math.max(0, stopAt - start);
 }
 
-/**
- * Доводит состояние до момента `now`: засчитывает законченные циклы работы или ход боя.
- * Работа и бой идут не дольше idleOfflineCap после последнего захода.
- * Меняет `state` на месте и возвращает итог: { cycles, items, xp, loot, kills, stopped, capped, died }.
- */
-export function idleSettle(state, now) {
-  const report = { cycles: 0, items: {}, xp: {}, loot: {}, kills: {}, stopped: null, capped: false, died: null };
-  const cap = idleOfflineCap(state);
-
-  if (state.fight) {
-    const from = state.fight.t;
-    let end = now;
-    if (now - from > cap) {
-      end = from + cap;
-      report.capped = true;
-    }
-    idleSettleFight(state, end, report);
-    if (state.fight && report.capped) {
-      // смена стояла: бой продолжается с текущего момента
-      const shift = now - end;
-      state.fight.pNext += shift;
-      state.fight.eNext += shift;
-      state.fight.respawn += shift;
-      state.fight.eatReady += shift;
-      state.fight.reg += shift;
-      state.fight.t = now;
-    }
-    idleRegen(state, now);
-    state.t = now;
-    return report;
-  }
-
-  idleRegen(state, now);
+/** Работа отдела от act.since до `end` (игровые часы), цикл за циклом. */
+function idleSettleAction(state, end, report) {
   const act = state.act;
-  const action = act ? IDLE_ACTION[act.id] : null;
-  if (!action) {
-    state.act = null;
-    state.t = now;
-    return report;
-  }
-  const time = idleActionTime(state, action);
-  let elapsed = Math.max(0, now - act.since);
-  if (elapsed > cap) {
-    elapsed = cap;
-    report.capped = true;
-  }
-  let cycles = Math.floor(elapsed / time);
-  const most = idleAffordable(state, action);
-  if (cycles >= most) {
-    cycles = most;
-    report.stopped = 'materials';
-  }
-  if (cycles > 0 && Object.keys(action.out).some((id) => !idleBankHasRoom(state, id))) {
-    cycles = 0;
-    report.stopped = 'bank';
-  }
-  if (cycles > 0) {
-    for (const [id, need] of Object.entries(action.in)) {
-      idleAddItem(state, id, -need * cycles);
-      report.items[id] = -need * cycles;
+  const action = IDLE_ACTION[act.id];
+  const list = idleSkillActions(action.skill);
+  let guard = 0;
+  while (state.act && guard < IDLE_MAX_EVENTS) {
+    guard += 1;
+    const time = idleActionTime(state, action);
+    const at = act.since + time;
+    if (at > end) break;
+    idleRegen(state, at);
+    const why = idleCannotStart(state, action);
+    if (why === 'hurt') {
+      // боец ранен: цикл пропадает, пока здоровье не восстановится
+      act.since = at;
+      report.rested = (report.rested ?? 0) + 1;
+      continue;
     }
-    for (const [id, made] of Object.entries(action.out)) {
-      idleAddItem(state, id, made * cycles);
-      report.items[id] = (report.items[id] ?? 0) + made * cycles;
+    if (why) {
+      report.stopped = why;
+      state.act = null;
+      break;
     }
-    // редкие находки: каждый цикл — свой бросок
-    const finds = Object.entries({ ...(action.chance ?? {}), endcoin: IDLE_COIN_CHANCE, [IDLE_SKILL_PETS[action.skill]]: IDLE_PET_CHANCE });
-    for (let i = 0; i < cycles; i += 1) {
-      for (const [id, chance] of finds) {
+    const stim = idleStimOf(state, action.skill);
+    const tool = idleToolOf(state, action.skill);
+    const save = (stim?.save ?? 0) + (tool?.save ?? 0);
+    if (!(save > 0 && idleRandom(state) < save)) {
+      for (const [id, need] of Object.entries(action.in)) {
+        idleAddItem(state, id, -need);
+        report.items[id] = (report.items[id] ?? 0) - need;
+      }
+    }
+    let failed = false;
+    if (action.risk && !stim?.noRisk && idleRandom(state) < action.risk.fail) {
+      failed = true;
+      const dmg = Math.max(1, Math.round(idleRoll(state, Math.ceil(action.risk.dmg / 2), action.risk.dmg) * (tool?.riskDmg ?? 1)));
+      state.hp = Math.max(1, state.hp - dmg);
+      report.failed = (report.failed ?? 0) + 1;
+      report.hurt = (report.hurt ?? 0) + dmg;
+    }
+    if (action.blood) {
+      const cost = idleBloodCost(state, action);
+      state.hp = Math.max(1, state.hp - cost);
+      report.hurt = (report.hurt ?? 0) + cost;
+    }
+    let xp = action.xp;
+    if (!failed) {
+      const double = (stim?.double ?? 0) + (tool?.double ?? 0);
+      const mult = double > 0 && idleRandom(state) < double ? 2 : 1;
+      const gain = (id, n) => {
+        if (!idleBankHasRoom(state, id)) return;
+        idleAddItem(state, id, n);
+        report.items[id] = (report.items[id] ?? 0) + n;
+      };
+      for (const [id, n] of Object.entries(idleOutputs(state, action))) gain(id, n * mult);
+      for (const other of idleTrayNeighbours(state, action)) xp += other.xp;
+      if (stim?.next && idleRandom(state) < stim.next) {
+        const next = list[list.indexOf(action) + 1];
+        if (next) for (const [id, n] of Object.entries(next.out)) gain(id, n);
+      }
+      // редкие находки
+      const finds = { ...(action.chance ?? {}), endcoin: IDLE_COIN_CHANCE, [IDLE_SKILL_PETS[action.skill]]: IDLE_PET_CHANCE };
+      for (const [id, chance] of Object.entries(finds)) {
         if (idleRandom(state) < chance && idleBankHasRoom(state, id)) {
-          idleAddItem(state, id, 1);
-          report.items[id] = (report.items[id] ?? 0) + 1;
+          gain(id, 1);
           if (IDLE_ITEMS[id].pet) report.pet = id;
         }
       }
+    } else {
+      xp = Math.round(xp / 2);
     }
-    state.xp[action.skill] = (state.xp[action.skill] ?? 0) + action.xp * cycles;
-    report.xp[action.skill] = action.xp * cycles;
-    state.mastery[action.id] = (state.mastery[action.id] ?? 0) + cycles;
+    idleGainXp(state, action.skill, xp * (1 + (stim?.xp ?? 0) + (tool?.xp ?? 0)), report);
+    state.mastery[action.id] = (state.mastery[action.id] ?? 0) + 1;
+    state.time[action.skill] = (state.time[action.skill] ?? 0) + time;
+    if (action.skill === 'smelting') state.streak = { id: action.id, n: (state.streak?.id === action.id ? state.streak.n : 0) + 1 };
+    if (stim) idleSpendStim(state, action.skill);
+    report.cycles += 1;
+    act.since = at;
   }
-  report.cycles = cycles;
-  if (report.stopped) state.act = null;
-  else if (report.capped) act.since = now;
-  else act.since += cycles * time;
+}
+
+/**
+ * Доводит состояние до настоящего момента `now`: засчитывает циклы работы или ход боя.
+ * Без игрока игровые часы идут не дольше idleOfflineCap — остальное время копится в хроно-банке.
+ * Хроно-ускорение тратит банк (только пока консоль открыта: не больше 5 мин между расчётами).
+ * Меняет `state` на месте и возвращает итог.
+ */
+export function idleSettle(state, now) {
+  const report = { cycles: 0, items: {}, xp: {}, loot: {}, kills: {}, stopped: null, capped: false, died: null, banked: 0 };
+  if (!state.bounty) state.bounty = idleNewBounty(state);
+  if (!state.hunt) state.hunt = idleNewHunt(state);
+  const real = Math.max(0, now - state.t);
+  let game = real;
+  const cap = idleOfflineCap(state);
+  if (real > cap) {
+    const before = state.chrono;
+    state.chrono = Math.min(idleChronoMax(state), state.chrono + (real - cap));
+    report.banked = state.chrono - before;
+    report.capped = true;
+    game = cap;
+  }
+  if (state.speed > 1 && state.chrono > 0) {
+    const extra = Math.min(state.chrono, Math.floor(Math.min(game, IDLE_CHRONO_ONLINE_MS) * (state.speed - 1)));
+    state.chrono -= extra;
+    game += extra;
+  }
+  const end = state.g + game;
+  if (state.fight) idleSettleFight(state, end, report);
+  else if (state.act) idleSettleAction(state, end, report);
+  idleRegen(state, end);
+  state.g = end;
   state.t = now;
   return report;
 }
@@ -865,6 +1336,69 @@ export function idleTakeLoot(state) {
     taken += 1;
   }
   return taken;
+}
+
+/* ---------- хроно, настройки, реестр, реструктуризация ---------- */
+
+export function idleSetSpeed(state, speed) {
+  if (!idleSpeeds(state).includes(speed)) return 'bad-value';
+  state.speed = speed;
+  return null;
+}
+
+export const IDLE_OPTIONS = ['autoeat', 'virtual'];
+
+export function idleSetOption(state, key, value) {
+  if (!IDLE_OPTIONS.includes(key) || typeof value !== 'boolean') return 'bad-value';
+  state.opt[key] = value;
+  return null;
+}
+
+/** Реестр АнКо: сколько открыто товаров, врагов и уровней (доли от 0 до 1). */
+export function idleRegistry(state) {
+  const items = Object.keys(IDLE_ITEMS);
+  const enemies = Object.keys(IDLE_ENEMIES);
+  const levels = IDLE_ALL_SKILLS.reduce((sum, id) => sum + idleSkillLevel(state, id), 0);
+  return {
+    items: items.filter((id) => state.seen.items[id]).length / items.length,
+    enemies: enemies.filter((id) => state.seen.enemies[id]).length / enemies.length,
+    levels: levels / (IDLE_ALL_SKILLS.length * IDLE_MAX_LEVEL),
+    totalLevel: levels
+  };
+}
+
+/** Сколько привилегированных акций даст реструктуризация: 1 за каждые 25 уровней сверх стартовых. */
+export function idlePrestigeGain(state) {
+  return Math.max(0, Math.floor((idleRegistry(state).totalLevel - IDLE_ALL_SKILLS.length) / 25));
+}
+
+/**
+ * Реструктуризация: смена начинается заново (уровни, склад, снаряжение, снабжение, мастерство),
+ * взамен — привилегированные акции. Остаются акции, реестр, хроно-банк, настройки и статистика.
+ * Баланс КЕ общий для всей консоли и не трогается.
+ */
+export function idlePrestige(state) {
+  const gain = idlePrestigeGain(state);
+  if (gain < 1) return 'prestige';
+  const keep = {
+    shares: state.shares + gain,
+    resets: state.resets + 1,
+    seen: state.seen,
+    chrono: state.chrono,
+    speed: 1,
+    opt: state.opt,
+    seed: state.seed,
+    dust: state.dust,
+    earned: state.earned,
+    time: state.time,
+    deaths: state.deaths
+  };
+  const fresh = idleNewState(state.t, state.seed);
+  for (const key of Object.keys(state)) delete state[key];
+  Object.assign(state, fresh, keep, { g: fresh.t, hpT: fresh.t });
+  state.bounty = idleNewBounty(state);
+  state.hunt = idleNewHunt(state);
+  return null;
 }
 
 /* ---------- деньги ---------- */
@@ -897,15 +1431,20 @@ export function idleSell(state, id, qty, factors) {
 
 /** Почему снабжение нельзя купить (кроме денег, их проверяет сервер): null — можно. */
 export function idleCannotBuy(state, upgrade) {
-  if (!upgrade.give && state.up.includes(upgrade.id)) return 'owned';
+  if (!idleRepeatable(upgrade) && state.up.includes(upgrade.id)) return 'owned';
+  if (upgrade.skill && !idleUnlocked(state, upgrade.skill)) return 'locked';
   if (upgrade.skill && idleSkillLevel(state, upgrade.skill) < upgrade.level) return 'level';
+  if ((upgrade.points ?? 0) > state.rp) return 'points';
   for (const [id, need] of Object.entries(upgrade.items)) if ((state.items[id] ?? 0) < need) return 'materials';
   for (const id of Object.keys(upgrade.give ?? {})) if (!idleBankHasRoom(state, id)) return 'bank';
+  if (upgrade.fight) return idleCannotFight(state, upgrade.fight, true);
   return null;
 }
 
 export function idleApplyUpgrade(state, upgrade) {
   for (const [id, need] of Object.entries(upgrade.items)) idleAddItem(state, id, -need);
   for (const [id, n] of Object.entries(upgrade.give ?? {})) idleAddItem(state, id, n);
-  if (!upgrade.give) state.up.push(upgrade.id);
+  state.rp -= upgrade.points ?? 0;
+  if (upgrade.fight) idleStartFight(state, upgrade.fight, true);
+  else if (!upgrade.give) state.up.push(upgrade.id);
 }

@@ -8,7 +8,35 @@ import { ACTIONS, ADMIN_LEVEL, MARKET_ADMIN_LEVEL, MAX_LEVEL } from './config.js
 import { liarCall, liarForfeit, liarPlay, liarStart, liarTimeout, liarView } from './liar.js';
 import { ARCADE_MAPS, arcadeAdvance, arcadeForfeit, arcadeInput, arcadeStart, arcadeView } from './arcade.js';
 import { TANK_MAPS, isDir, tankAdvance, tankForfeit, tankInput, tankStart, tankView } from './tanks.js';
-import { IDLE_ACTION, IDLE_FOCUS, IDLE_SKILLS, IDLE_UPGRADE, idleApplyUpgrade, idleCannotBuy, idleCannotStart, idleCleanState, idleEat, idleEquip, idleMarketFactor, idleSell, idleSettle, idleStartFight, idleStop, idleTakeLoot, idleUnequip } from './idle.js';
+import {
+  IDLE_ACTION,
+  IDLE_FOCUS,
+  IDLE_SKILLS,
+  IDLE_UPGRADE,
+  idleApplyUpgrade,
+  idleCannotBuy,
+  idleCleanState,
+  idleClearStim,
+  idleClearTool,
+  idleEat,
+  idleEquip,
+  idleMarketFactor,
+  idlePrestige,
+  idleRerollBounty,
+  idleRerollHunt,
+  idleSell,
+  idleSetOption,
+  idleSetSpeed,
+  idleSetStim,
+  idleSetTool,
+  idleSettle,
+  idleStartAction,
+  idleStartFight,
+  idleStop,
+  idleSubmitBounty,
+  idleTakeLoot,
+  idleUnequip
+} from './idle.js';
 import {
   ASSETS,
   FEE,
@@ -1209,6 +1237,13 @@ async function idleSave(env, key, state, rev) {
   if (!result.meta.changes) throw new ApiError(409, 'busy');
 }
 
+/** Ошибка правил idle-игры → ответ API. */
+function idleFail(why) {
+  if (!why) return;
+  if (why === 'bad-value' || why === 'slot') throw new ApiError(400, 'bad-value');
+  throw new ApiError(409, why === 'no-items' ? 'idle-items' : `idle-${why}`);
+}
+
 const IDLE_REPORT_MS = 60 * 1000; // отчёт «пока вас не было» — если прошло больше минуты
 
 async function idleRoute(path, method, request, env, row) {
@@ -1221,23 +1256,39 @@ async function idleRoute(path, method, request, env, row) {
   const answer = {};
 
   if (path === '/api/idle' && method === 'GET') {
-    const fought = Object.keys(report.kills).length > 0 || report.died;
-    if (away >= IDLE_REPORT_MS && (report.cycles > 0 || fought)) answer.report = { ...report, away };
+    const busy = report.cycles > 0 || Object.keys(report.kills).length > 0 || report.banked > 0 || report.hunts;
+    if (away >= IDLE_REPORT_MS && busy) answer.report = { ...report, away };
     else if (report.died) answer.report = { ...report, away };
   } else if (path === '/api/idle/start' && method === 'POST') {
     const action = IDLE_ACTION[String(body.action ?? '')];
     if (!action) throw new ApiError(400, 'bad-value');
-    const why = idleCannotStart(state, action);
-    if (why) throw new ApiError(409, `idle-${why}`);
-    if (state.act?.id !== action.id) {
-      idleStop(state, now);
-      state.act = { id: action.id, since: now };
-    }
+    idleFail(idleStartAction(state, action));
   } else if (path === '/api/idle/stop' && method === 'POST') {
-    idleStop(state, now);
+    idleStop(state);
   } else if (path === '/api/idle/fight' && method === 'POST') {
-    const why = idleStartFight(state, String(body.target ?? ''), now);
-    if (why) throw new ApiError(why === 'bad-value' ? 400 : 409, why === 'bad-value' ? why : `idle-${why}`);
+    idleFail(idleStartFight(state, String(body.target ?? '')));
+  } else if (path === '/api/idle/stim' && method === 'POST') {
+    const skill = String(body.skill ?? '');
+    idleFail(body.item ? idleSetStim(state, skill, String(body.item)) : idleClearStim(state, skill));
+  } else if (path === '/api/idle/tool' && method === 'POST') {
+    const skill = String(body.skill ?? '');
+    idleFail(body.item ? idleSetTool(state, skill, String(body.item)) : idleClearTool(state, skill));
+  } else if (path === '/api/idle/bounty' && method === 'POST') {
+    if (body.reroll) idleFail(idleRerollBounty(state));
+    else {
+      const got = { xp: {}, items: {}, loot: {} };
+      idleFail(idleSubmitBounty(state, got));
+      answer.got = got;
+    }
+  } else if (path === '/api/idle/hunt' && method === 'POST') {
+    idleFail(idleRerollHunt(state));
+  } else if (path === '/api/idle/speed' && method === 'POST') {
+    idleFail(idleSetSpeed(state, Number(body.speed)));
+  } else if (path === '/api/idle/option' && method === 'POST') {
+    idleFail(idleSetOption(state, String(body.key ?? ''), body.value));
+  } else if (path === '/api/idle/prestige' && method === 'POST') {
+    if (body.confirm !== true) throw new ApiError(400, 'bad-value');
+    idleFail(idlePrestige(state));
   } else if (path === '/api/idle/equip' && method === 'POST') {
     const why = idleEquip(state, String(body.item ?? ''));
     if (why) throw new ApiError(409, why === 'no-items' ? 'idle-items' : `idle-${why}`);
@@ -1245,8 +1296,7 @@ async function idleRoute(path, method, request, env, row) {
     const why = idleUnequip(state, String(body.slot ?? ''));
     if (why) throw new ApiError(409, `idle-${why}`);
   } else if (path === '/api/idle/eat' && method === 'POST') {
-    const why = idleEat(state, now);
-    if (why) throw new ApiError(409, `idle-${why}`);
+    idleFail(idleEat(state));
   } else if (path === '/api/idle/loot' && method === 'POST') {
     if (!idleTakeLoot(state) && Object.keys(state.loot).length) throw new ApiError(409, 'idle-bank');
   } else if (path === '/api/idle/focus' && method === 'POST') {
