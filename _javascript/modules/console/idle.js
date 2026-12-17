@@ -10,17 +10,23 @@ import { c } from './ansi';
 import { errorText, fmt } from './tui';
 import {
   IDLE_ACTIONS,
+  IDLE_BONDS,
   IDLE_BOSSES,
+  IDLE_CHANGELOG,
   IDLE_COMBAT,
   IDLE_ENEMIES,
   IDLE_EXTRA,
   IDLE_ITEMS,
+  IDLE_LOG,
+  IDLE_MILESTONES,
   IDLE_RULES,
   IDLE_SKILL,
   IDLE_SKILLS,
   IDLE_SLOTS,
+  IDLE_SKILL_PETS,
   IDLE_SPEEDS,
   IDLE_STIM_CHARGES,
+  IDLE_SUPPLY,
   IDLE_UPGRADE,
   IDLE_UPGRADES,
   IDLE_ZONES,
@@ -30,11 +36,14 @@ import {
   idleBankSize,
   idleBloodCost,
   idleBountyRerollCost,
+  idleCannotBond,
   idleCannotBuy,
   idleCannotEquip,
   idleCannotStart,
   idleChronoMax,
   idleCleanState,
+  idleCombatLevel,
+  idleEnemyArmor,
   idleHitChance,
   idleHuntReward,
   idleHuntRollsMax,
@@ -43,10 +52,13 @@ import {
   idleLootSize,
   idleMasteryNext,
   idleMasteryOf,
+  idleNewMilestones,
   idleOfflineCap,
   idleOutputs,
+  idlePremiumChance,
   idlePrestigeGain,
   idleRegistry,
+  idleRobustness,
   idleRpMax,
   idleSettle,
   idleShareBoost,
@@ -56,8 +68,11 @@ import {
   idleStats,
   idleStimOf,
   idleStreakBonus,
+  idleSupplyCost,
   idleToolOf,
   idleUnlocked,
+  idleUpgradeChain,
+  idleVarietyBonus,
   idleVirtualLevelOf,
   idleXpFor
 } from '../../../worker/src/idle.js';
@@ -82,15 +97,28 @@ const ERRORS = {
   'idle-points': 'Не хватает очков НИО.',
   'idle-rolls': 'Замены кончились: они вернутся после выполнения контракта.',
   'idle-prestige': 'Пока рано: нужно больше уровней.',
+  'idle-requires': 'Сначала купите предыдущее улучшение (или всю цепочку сразу).',
+  'idle-recipe': 'Нужен рецепт НИО: купите его в «Снабжении».',
+  'idle-boss': 'Из боя с боссом не уйти: только победить или погибнуть.',
+  'idle-bonds': 'Не хватает облигаций.',
+  'idle-chrono': 'В хроно-банке меньше часа.',
+  'funds': 'Не хватает КЕ на балансе.',
   'not-found': 'Сервер консоли ещё не знает про смену: его нужно обновить (worker/README.md).'
 };
 const errorOf = (code) => ERRORS[code] ?? errorText(code);
 
 const esc = (text) => String(text).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' })[ch]);
 
+let fullNumbers = false; // настройка: большие числа целиком или коротко (1,2 млн)
+/** Короткая запись больших чисел: 12,3 тыс. не пишем — до миллиона числа целиком. */
+function short(n) {
+  if (fullNumbers || Math.abs(n) < 1e6) return fmt(n);
+  const [div, word] = Math.abs(n) >= 1e9 ? [1e9, 'млрд'] : [1e6, 'млн'];
+  return `${(Math.floor((n / div) * 10) / 10).toString().replace('.', ',')} ${word}`;
+}
 /** Деньги и цены: целые — с пробелами, мелкие — с сотыми. */
-const price = (n) => (n >= 100 ? fmt(n) : String(Math.round(n * 100) / 100).replace('.', ','));
-const qty = (n) => fmt(n);
+const price = (n) => (n >= 100 ? short(n) : String(Math.round(n * 100) / 100).replace('.', ','));
+const qty = (n) => short(n);
 const seconds = (ms) => `${(ms / 1000).toFixed(1).replace('.', ',')} с`;
 
 const hours = (ms) => `${(Math.floor(ms / 360000) / 10).toString().replace('.', ',')} ч`;
@@ -102,10 +130,24 @@ function duration(ms) {
   return hours ? `${hours} ч ${minutes % 60} мин` : `${minutes} мин`;
 }
 
-const VIEWS = [...IDLE_SKILLS.map((skill) => skill.id), 'combat', 'gear', 'research', 'hunting', 'chrono', 'registry', 'store', 'shop', 'help'];
-const VIEW_KEYS = '1234567890'; // клавиши экранов по порядку
-// остальные экраны — по буквам (код клавиши, чтобы работало и в русской раскладке)
-const VIEW_CODES = { KeyG: 'gear', KeyR: 'research', KeyH: 'hunting', KeyT: 'chrono', KeyK: 'registry', KeyS: 'store', KeyU: 'shop', Slash: 'help' };
+const VIEWS = [...IDLE_SKILLS.map((skill) => skill.id), 'combat', 'gear', 'research', 'hunting', 'chrono', 'registry', 'bonds', 'store', 'shop', 'help'];
+// отделы — цифрами и «-», «=» по порядку; остальные экраны — буквами (код клавиши, чтобы работало и в русской раскладке)
+const SKILL_CODES = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'Minus', 'Equal'];
+const VIEW_CODES = {
+  ...Object.fromEntries(IDLE_SKILLS.map((skill, index) => [SKILL_CODES[index], skill.id])),
+  KeyF: 'combat',
+  KeyG: 'gear',
+  KeyR: 'research',
+  KeyH: 'hunting',
+  KeyT: 'chrono',
+  KeyK: 'registry',
+  KeyO: 'bonds',
+  KeyS: 'store',
+  KeyU: 'shop',
+  Slash: 'help'
+};
+const KEY_NAME = (code) => code.replace('Digit', '').replace('Key', '').replace('Minus', '-').replace('Equal', '=').replace('Slash', '?');
+const VIEW_KEY = (view) => KEY_NAME(Object.keys(VIEW_CODES).find((code) => VIEW_CODES[code] === view) ?? '');
 const COMBAT = Object.fromEntries([...IDLE_COMBAT, ...IDLE_EXTRA].map((skill) => [skill.id, skill]));
 const SKILL_NAME = (id) => IDLE_SKILL[id]?.name ?? COMBAT[id]?.name ?? (id === 'combat' ? 'Бой' : id);
 const LEVEL_SKILLS = [...IDLE_SKILLS, ...IDLE_COMBAT, ...IDLE_EXTRA];
@@ -116,19 +158,19 @@ const UNLOCK_OF = (skill) => IDLE_UPGRADE[IDLE_SKILL[skill]?.locked];
 const FOCUS = [
   ['accuracy', 'Меткость'],
   ['power', 'Сила / стрельба'],
-  ['evasion', 'Защита']
+  ['evasion', 'Защита'],
+  ['command', 'Командование']
 ];
 const STOPPED = {
   materials: 'Смена остановилась: кончились материалы.',
+  recipe: 'Смена остановилась: нужен рецепт НИО.',
   bank: 'Смена остановилась: склад полон.',
   ammo: 'Бой остановился: кончились патроны.',
   boss: 'Босс повержен — бой окончен.',
   death: 'Боец погиб — бой окончен.'
 };
 const pct = (part) => `${(Math.max(0, Math.min(1, part)) * 100).toFixed(1)}%`;
-/** Боевой уровень: среднее меткости, лучшего из силы и стрельбы, и защиты. */
-const combatLevel = (state) =>
-  Math.round((idleSkillLevel(state, 'accuracy') + Math.max(idleSkillLevel(state, 'power'), idleSkillLevel(state, 'ranged')) + idleSkillLevel(state, 'evasion')) / 3);
+const combatLevel = idleCombatLevel;
 
 export function playIdle(shell) {
   return new Promise((resolve) => {
@@ -250,17 +292,17 @@ export function playIdle(shell) {
     }
 
     function navHtml(state) {
-      const skills = IDLE_SKILLS.map((skill, index) => {
+      const skills = IDLE_SKILLS.filter((skill) => !state.opt.hideLocked || idleUnlocked(state, skill.id) || view === skill.id).map((skill) => {
         const open = idleUnlocked(state, skill.id);
         const working = state.act && IDLE_ACTIONS.find((a) => a.id === state.act.id)?.skill === skill.id;
-        return `<button type="button" class="idle-tab${view === skill.id ? ' on' : ''}${working ? ' busy' : ''}${open ? '' : ' closed'}" data-view="${skill.id}" title="${index + 1}">
+        return `<button type="button" class="idle-tab${view === skill.id ? ' on' : ''}${working ? ' busy' : ''}${open ? '' : ' closed'}" data-view="${skill.id}" title="${VIEW_KEY(skill.id)}">
           ${img(`skill-${skill.id}`)}<span class="idle-tab-name">${esc(skill.name)}</span><span class="idle-tab-lvl">${open ? shownLevel(state, skill.id) : '🔒'}</span>
           <span class="idle-bar"><i data-navbar="${skill.id}" style="width:${(levelPart(state, skill.id) * 100).toFixed(1)}%"></i></span></button>`;
       });
       const fighting = Boolean(state.fight);
       const hunt = state.hunt ? `${state.hunt.done}/${state.hunt.need}` : '';
       const tab = ([id, icon, name, tail]) => {
-        const key = VIEW_KEYS[VIEWS.indexOf(id)] ?? Object.keys(VIEW_CODES).find((code) => VIEW_CODES[code] === id)?.replace('Key', '').replace('Slash', '?');
+        const key = VIEW_KEY(id);
         return `<button type="button" class="idle-tab idle-tab-extra${view === id ? ' on' : ''}${id === 'combat' && fighting ? ' busy' : ''}" data-view="${id}"${key ? ` title="${key}"` : ''}>${img(icon)}<span class="idle-tab-name">${name}</span>${tail}</button>`;
       };
       const fightTabs = [
@@ -272,6 +314,7 @@ export function playIdle(shell) {
         ['research', 'skill-research', 'НИО', `<span class="idle-tab-lvl">${qty(state.rp)}</span>`],
         ['chrono', 'skill-chrono', 'Хроно', `<span class="idle-tab-lvl">${state.speed > 1 ? speedName(state.speed) : hours(state.chrono)}</span>`],
         ['registry', 'skill-registry', 'Реестр', state.shares ? `<span class="idle-tab-lvl">${state.shares}</span>` : ''],
+        ['bonds', 'skill-bonds', 'Облигации', state.bonds ? `<span class="idle-tab-lvl">${state.bonds}</span>` : ''],
         ['store', 'skill-store', 'Склад', `<span class="idle-tab-lvl">${Object.keys(state.items).length}/${idleBankSize(state)}</span>`],
         ['shop', 'skill-shop', 'Снабжение', ''],
         ['help', 'skill-help', 'Справка', '']
@@ -299,6 +342,10 @@ export function playIdle(shell) {
         );
       }
       if (action.blood) out.push(`<span class="bad">−${idleBloodCost(state, action)} ОЗ за партию</span>`);
+      if (action.fatal) out.push(`<span class="bad">гибель ${Math.round(action.fatal * 100)}%</span>`);
+      if (action.noChrono) out.push('<span class="idle-dim">без хроно</span>');
+      if (action.premium && idlePremiumChance(state, action)) out.push(`<span class="good">премиум ${Math.round(idlePremiumChance(state, action) * 100)}%</span>`);
+      if (action.tierUp) out.push('<span class="good">5% класс выше · 20% ×2</span>');
       return out.length ? ` · ${out.join(' · ')}` : '';
     }
 
@@ -332,6 +379,8 @@ export function playIdle(shell) {
       }
       if (skill.id === 'hydro') now = `Лотков: <b>${state.up.filter((id) => IDLE_UPGRADE[id]?.trays).length}</b> из 2.`;
       if (skill.id === 'kitchen') now = `Печей: <b>${state.up.filter((id) => IDLE_UPGRADE[id]?.ovens).length}</b> из 3.`;
+      if (skill.id === 'armory') now = `Сейчас: <b>−${Math.round(idleVarietyBonus(state, { skill: 'armory' }) * 100)}%</b> ко времени.`;
+      if (skill.id === 'reactor') now = `На складе: <b data-count="energy">${qty(state.items.energy ?? 0)}</b> ячеек.`;
       const hp = skill.id === 'mining' || skill.id === 'contraband' ? '<div class="idle-hp"><span class="idle-bar hp"><i data-php></i></span><small data-phptext></small></div>' : '';
       return `<div class="idle-rule"><b>Правило отдела.</b> ${esc(rule)} ${now}${hp}</div>`;
     }
@@ -362,7 +411,8 @@ export function playIdle(shell) {
       const factor = factors[skill.id] ?? 1;
       const trend = factor > 1.02 ? 'good' : factor < 0.98 ? 'bad' : '';
       const cards = idleSkillActions(skill.id).map((action) => {
-        const locked = idleCannotStart(state, action) === 'level';
+        const why = idleCannotStart(state, action);
+        const locked = why === 'level' || why === 'recipe';
         const product = firstOut(action);
         const mastery = idleMasteryOf(state.mastery[action.id]);
         const out = idleOutputs(state, action);
@@ -374,8 +424,8 @@ export function playIdle(shell) {
             <span class="idle-card-name">${esc(action.name)}${anyLevel ? ' <span class="idle-tag good">стимулятор</span>' : ''}</span>
             ${
               locked
-                ? `<span class="idle-lock">нужен уровень ${action.level}</span>`
-                : `<span class="idle-card-meta">${seconds(idleActionTime(state, action))} · ${action.xp} опыта · ≈ ${price(outValue)} КЕ${dangerText(state, action)}</span>
+                ? `<span class="idle-lock">${why === 'recipe' ? `нужен рецепт НИО «${esc(IDLE_UPGRADE[action.recipe].name.replace('Рецепт: ', ''))}»` : `нужен уровень ${action.level}`}</span>`
+                : `<span class="idle-card-meta">${seconds(idleActionTime(state, action))} · ${action.xp < 0 ? `<span class="bad">${action.xp} опыта</span>` : `${action.xp} опыта`} · ≈ ${price(outValue)} КЕ${dangerText(state, action)}</span>
                    <span class="idle-mastery" title="Мастерство: каждый уровень — на 1% быстрее">★ ${mastery}/10<span class="idle-bar"><i data-mastery="${action.id}"></i></span></span>
                    <span class="idle-card-io">${Object.keys(action.in).length ? `${needsHtml(state, action.in)}<span class="idle-arrow">→</span>` : ''}${Object.entries(out)
                      .map(([id, n]) => `<span class="idle-need out" title="${esc(IDLE_ITEMS[id].name)}">${img(id)}<b>${qty(n)}</b></span>`)
@@ -384,6 +434,7 @@ export function playIdle(shell) {
             <span class="idle-card-state" data-state="${action.id}"></span>
           </span>
           <span class="idle-progress"><i data-progress="${action.id}"></i></span>
+          <span class="idle-info" data-chances="${action.id}" title="Шансы">i</span>
         </button>`;
       });
       const shown = shownLevel(state, skill.id);
@@ -433,47 +484,73 @@ export function playIdle(shell) {
       const wear = item.slot
         ? `<button type="button" class="idle-btn" data-equip="${selected}" ${why ? 'disabled' : ''} title="${why === 'level' ? 'не хватает уровня' : ''}">${item.slot === 'food' ? 'В слот еды' : item.slot === 'ammo' ? 'Зарядить' : 'Надеть'}<small>${esc(itemStats(item))}</small></button>`
         : '';
+      const open = item.crate
+        ? `<button type="button" class="idle-btn hot" data-open="${selected}" data-n="1">Открыть</button>${have > 1 ? `<button type="button" class="idle-btn hot" data-open="${selected}" data-n="all">Открыть все</button>` : ''}<button type="button" class="idle-btn" data-chances="crate:${selected}">Шансы</button>`
+        : '';
       return `${img(selected, 'big')}<div><b>${esc(item.name)}</b><br><span class="idle-dim">на складе ${qty(have)} · ${price(each)} КЕ за штуку</span></div>
-        <div class="idle-sell-buttons">${wear}${button(1, '×1')}${button(10, '×10')}${button(100, '×100')}${have > 1 ? `<button type="button" class="idle-btn hot" data-sell-qty="all">Всё<small>${price(each * have)} КЕ</small></button>` : ''}</div>`;
+        <div class="idle-sell-buttons">${open}${wear}${button(1, '×1')}${button(10, '×10')}${button(100, '×100')}${have > 1 ? `<button type="button" class="idle-btn hot" data-sell-qty="all">Всё<small>${price(each * have)} КЕ</small></button>` : ''}</div>`;
+    }
+
+    /** Закупка сырья за КЕ: партии с ценой и скидкой. */
+    function supplyHtml(state) {
+      const rows = IDLE_SUPPLY.map((id) => {
+        const buttons = [10, 100, 1000, 5000]
+          .map((n) => {
+            const cost = idleSupplyCost(id, n);
+            const poor = balance !== null && balance < cost;
+            return `<button type="button" class="idle-btn" data-supply="${id}" data-n="${n}" ${poor ? 'disabled' : ''}>×${qty(n)}<small>${qty(cost)} КЕ</small></button>`;
+          })
+          .join('');
+        return `<div class="idle-wear">${img(id, 'big')}<div><b>${esc(IDLE_ITEMS[id].name)}</b><span class="idle-small idle-dim">на складе <span data-count="${id}">${qty(state.items[id] ?? 0)}</span></span></div><div class="idle-sell-buttons">${buttons}</div></div>`;
+      });
+      return `<h3>Закупка сырья <span class="idle-small idle-dim">вдвое дороже продажи, скидка 5% от 100 шт., 10% от 1 000, 20% от 5 000</span></h3><div class="idle-wears">${rows.join('')}</div>`;
     }
 
     function shopHtml(state) {
       const card = (up) => {
         const why = idleCannotBuy(state, up);
-        const skill = up.skill ? IDLE_SKILL[up.skill] : null;
         const effect = up.give
           ? `на склад: ${Object.entries(up.give).map(([id, n]) => `${esc(IDLE_ITEMS[id].name)} ×${n}`).join(', ')}`
           : up.desc
             ? esc(up.desc)
-            : `−${Math.round((1 - up.speed) * 100)}% ко времени: ${esc(skill.name)}`;
-        const need = up.skill ? `<span class="${idleSkillLevel(state, up.skill) >= up.level ? '' : 'short'}">ур. ${up.level} (${esc(skill.name)})</span>` : '';
+            : `−${Math.round((1 - up.speed) * 100)}% ко времени: ${esc(SKILL_NAME(up.skill))}`;
+        const need = up.skill ? `<span class="${idleSkillLevel(state, up.skill) >= up.level ? '' : 'short'}">ур. ${up.level} (${esc(SKILL_NAME(up.skill))})</span>` : '';
         const owned = why === 'owned';
         const poor = balance !== null && balance < up.cost;
         const points = up.points ? `<span class="idle-need${state.rp < up.points ? ' short' : ''}"><b>${qty(up.points)}</b>&nbsp;НИО</span>` : '';
         const cost = up.cost ? `<span class="idle-need${poor ? ' short' : ''}"><b>${qty(up.cost)}</b>&nbsp;КЕ</span>` : '';
+        const requires = up.requires && !state.up.includes(up.requires) ? `<span class="short">сначала: ${esc(IDLE_UPGRADE[up.requires].name)}</span>` : '';
         const label = owned ? 'Куплено' : up.fight ? 'Вызвать' : 'Купить';
+        const chain = why === 'requires' ? idleUpgradeChain(state, up) : [];
+        const chainCost = chain.reduce((sum, entry) => sum + entry.cost, 0);
+        const chainButton = chain.length
+          ? `<button type="button" class="idle-btn hot" data-buy="${up.id}" data-chain ${balance !== null && balance < chainCost ? 'disabled' : ''} title="${esc(chain.map((entry) => entry.name).join(' → '))}">Цепочка ×${chain.length}<small>${qty(chainCost)} КЕ</small></button>`
+          : '';
         return `<div class="idle-up${owned ? ' owned' : ''}">
           ${img(up.give ? Object.keys(up.give)[0] : up.fight ? `mob-${up.fight}` : `up-${up.id}`, 'big')}
           <div class="idle-up-body"><b>${esc(up.name)}</b><span class="idle-small">${effect}</span>
-            <span class="idle-card-io">${need}${needsHtml(state, up.items)}${points}${cost}</span></div>
-          <button type="button" class="idle-btn${owned ? '' : ' hot'}" data-buy="${up.id}" ${owned || why || poor ? 'disabled' : ''}>${label}</button>
+            <span class="idle-card-io">${need}${requires}${needsHtml(state, up.items)}${points}${cost}</span></div>
+          ${chainButton || `<button type="button" class="idle-btn${owned ? '' : ' hot'}" data-buy="${up.id}" ${owned || why || poor ? 'disabled' : ''}>${label}</button>`}
         </div>`;
       };
       const station = (up) => !up.skill && !up.combat && !up.give && !up.fight;
       const groups = [
         ['Отделы', IDLE_UPGRADES.filter((up) => up.skill && up.speed)],
-        ['Особые правила отделов', IDLE_UPGRADES.filter((up) => up.skill && !up.speed)],
+        ['Особые правила отделов', IDLE_UPGRADES.filter((up) => up.skill && !up.speed && !up.recipe && !up.give)],
+        ['Рецепты НИО (за очки)', IDLE_UPGRADES.filter((up) => up.recipe)],
         ['Скрытые отделы', IDLE_UPGRADES.filter((up) => up.unlock)],
         ['Станция', IDLE_UPGRADES.filter((up) => station(up) && !up.unlock && !up.rp && !up.chrono && !up.unlockSpeed)],
         ['НИО и хроно', IDLE_UPGRADES.filter((up) => station(up) && (up.rp || up.chrono || up.unlockSpeed))],
         ['Бой', IDLE_UPGRADES.filter((up) => up.combat || up.fight)],
-        ['Расходники (можно покупать снова)', IDLE_UPGRADES.filter((up) => up.give)]
+        ['Ящики', IDLE_UPGRADES.filter((up) => up.give && IDLE_ITEMS[Object.keys(up.give)[0]].crate)],
+        ['Расходники (можно покупать снова)', IDLE_UPGRADES.filter((up) => up.give && !up.skill && !IDLE_ITEMS[Object.keys(up.give)[0]].crate)],
+        ['Плащи мастера (99-й уровень отдела)', IDLE_UPGRADES.filter((up) => up.give && up.skill)]
       ];
       const cards = groups.map(([title, list]) => `<h3>${title}</h3><div class="idle-ups">${list.map(card).join('')}</div>`);
       return `<section class="idle-head flat"><div class="idle-head-text"><h2>Снабжение</h2>
         <p class="idle-dim">Инструменты и машины для отделов. Платите КЕ с общего баланса, материалами со склада и очками НИО (сейчас <b>${qty(state.rp)}</b>).
-        Сейчас смена идёт без вас до ${idleOfflineCap(state) / 3600000} ч.</p></div></section>
-        <div class="idle-store">${cards.join('')}</div>`;
+        Сейчас смена идёт без вас до ${idleOfflineCap(state) / 3600000} ч. Если не хватает предыдущего улучшения — кнопка «Цепочка» купит всё по порядку.</p></div></section>
+        <div class="idle-store">${cards.join('')}${supplyHtml(state)}</div>`;
     }
 
     // слои одетого бойца снизу вверх, как их рисует игра: тело, форма, обувь, перчатки, броня, очки, шея, голова, оружие
@@ -489,14 +566,18 @@ export function playIdle(shell) {
     /** Короткая сводка прибавок вещи: «урон 14 · 2,4 с · меткость +12». */
     function itemStats(item) {
       const out = [];
-      if (item.dmg) out.push(`урон ${item.dmg}`, seconds(item.speed));
+      if (item.dmg) out.push(`${item.burn ? 'ожог' : 'урон'} ${item.dmg}`, seconds(item.speed));
+      if (item.luck) out.push(`удача +${item.luck}`);
+      if (item.regen) out.push(`регенерация +${item.regen}`);
+      if (item.burnArmor) out.push(`защита от ожогов +${item.burnArmor}`);
+      if (item.cape) out.push(`${SKILL_NAME(item.cape)} −10% времени`);
       if (item.acc) out.push(`меткость +${item.acc}`);
       if (item.eva) out.push(`уклонение +${item.eva}`);
       if (item.armor) out.push(`броня +${item.armor}`);
       if (item.hp) out.push(`здоровье +${item.hp}`);
       if (item.heal) out.push(`лечит ${item.heal}`);
       if (item.ammo) out.push(item.ammo === 'energy' ? 'без патронов' : `патроны: ${esc(IDLE_ITEMS[`ammo_${item.ammo}`].name)}`);
-      if (item.pet?.skill) out.push(`${SKILL_NAME(item.pet.skill)} −5% времени`);
+      if (item.pet?.skill) out.push(`${SKILL_NAME(item.pet.skill)} −${Math.round((1 - item.pet.speed) * 100)}% времени`);
       if (item.pet?.dmg) out.push(`урон +${Math.round(item.pet.dmg * 100)}%`);
       if (item.pet?.armor) out.push(`броня +${item.pet.armor}`);
       return out.join(' · ');
@@ -533,6 +614,8 @@ export function playIdle(shell) {
           <button type="button" class="idle-btn" data-eat ${food ? '' : 'disabled'}>Съесть</button>
           ${ammoLine}
           ${state.up.includes('autoeat') ? `<button type="button" class="idle-chip${state.opt.autoeat ? ' on' : ''}" data-option="autoeat">${state.opt.autoeat ? '☑' : '☐'} Автодоктор</button>` : ''}
+          ${state.eq.pet ? `${img(state.eq.pet.id)}<span>${esc(IDLE_ITEMS[state.eq.pet.id].name)}: <b data-pets></b> · сбегают ${percent(stats.flee)}% при ранении</span>` : ''}
+          <span class="idle-small idle-dim">удар ${stats.minHit}–${stats.maxHit}${stats.burn ? ' (ожог)' : ''} · удача ${stats.luck} · регенерация ${stats.regen} · броня ${stats.armor} / от ожогов ${stats.burnArmor}</span>
         </div>
         ${state.hunt ? `<div class="idle-supplies">${img(`mob-${state.hunt.enemy}`)}<span>Контракт СБ: ${esc(IDLE_ENEMIES[state.hunt.enemy].name)} — <b data-hunttext>${state.hunt.done} / ${state.hunt.need}</b></span></div>` : ''}`;
       if (!fight) {
@@ -551,12 +634,12 @@ export function playIdle(shell) {
           <div class="idle-fighter">${dollHtml(state)}<div><b>Боец АнКо</b> <span class="idle-small idle-dim">${esc(stats.weapon.name)}</span>
             <div class="idle-hp"><span class="idle-bar hp"><i data-php></i></span><small data-phptext></small></div>
             <div class="idle-hp"><span class="idle-bar atk"><i data-patk></i></span><small>удар до ${stats.maxHit}${enemy ? ` · попадание ${Math.round(idleHitChance(stats.acc, enemy.eva) * 100)}%` : ''}</small></div></div></div>
-          <div class="idle-vs"><b>VS</b><span class="idle-small idle-dim">${esc(place)}</span><button type="button" class="idle-btn" data-flee>Отступить</button></div>
+          <div class="idle-vs"><b>VS</b><span class="idle-small idle-dim">${esc(place)}</span>${fight.boss ? '<span class="idle-small bad">из боя с боссом не уйти</span>' : '<button type="button" class="idle-btn" data-flee>Отступить</button>'}</div>
           <div class="idle-fighter enemy">${
             enemy
               ? `${img(`mob-${fight.enemy}`, 'huge')}<div><b>${esc(enemy.name)}</b>${enemy.boss ? ' <span class="idle-tag bad">босс</span>' : ''}
             <div class="idle-hp"><span class="idle-bar hp"><i data-ehp></i></span><small data-ehptext></small></div>
-            <div class="idle-hp"><span class="idle-bar atk"><i data-eatk></i></span><small>удар до ${idleArmorCut(enemy.hit, stats.armor)} · по вам ${Math.round(idleHitChance(enemy.acc, stats.eva) * 100)}%</small></div></div>`
+            <div class="idle-hp"><span class="idle-bar atk"><i data-eatk></i></span><small>${enemy.burn ? 'ожог' : 'удар'} до ${idleArmorCut(enemy.hit, enemy.burn ? stats.burnArmor : stats.armor)}${enemy.dot ? ` + яд ${enemy.dot.dmg}/2 с` : ''} · по вам ${Math.round(idleHitChance(enemy.acc, stats.eva) * 100)}%</small></div></div>`
               : '<div class="idle-dim idle-pad">ищем следующего врага…</div>'
           }</div>
         </div>
@@ -579,9 +662,10 @@ export function playIdle(shell) {
       const level = combatLevel(state);
       const enemyRow = (id) => {
         const enemy = IDLE_ENEMIES[id];
-        return `<span class="idle-enemy" title="${esc(enemy.name)}: здоровье ${enemy.hp}, броня ${enemy.armor}">${img(`mob-${id}`, 'big')}<span><b>${esc(enemy.name)}</b>
-          <small>ОЗ ${enemy.hp} · вы попадаете ${Math.round(idleHitChance(stats.acc, enemy.eva) * 100)}% · он ${Math.round(idleHitChance(enemy.acc, stats.eva) * 100)}% до ${idleArmorCut(enemy.hit, stats.armor)}
-          · убито <span data-kills="${id}"></span></small></span></span>`;
+        const tags = `${enemy.burn ? ' <span class="idle-tag bad">ожог</span>' : ''}${enemy.dot ? ' <span class="idle-tag bad">яд</span>' : ''}`;
+        return `<span class="idle-enemy" title="${esc(enemy.name)}: здоровье ${enemy.hp}, броня ${enemy.armor}, от ожогов ${idleEnemyArmor(enemy, true)}">${img(`mob-${id}`, 'big')}<span><span><b>${esc(enemy.name)}</b>${tags}</span>
+          <small>ОЗ ${enemy.hp} · сила ${idleRobustness(enemy)} · вы попадаете ${Math.round(idleHitChance(stats.acc, enemy.eva) * 100)}% · он ${Math.round(idleHitChance(enemy.acc, stats.eva) * 100)}% до ${idleArmorCut(enemy.hit, enemy.burn ? stats.burnArmor : stats.armor)}
+          · убито <span data-kills="${id}"></span></small></span><button type="button" class="idle-info" data-chances="enemy:${id}" title="Добыча">i</button></span>`;
       };
       const zones = IDLE_ZONES.map((zone) => {
         const here = state.fight?.zone === zone.id;
@@ -758,7 +842,12 @@ export function playIdle(shell) {
       const gain = idlePrestigeGain(state);
       const options = [
         ['autoeat', 'Автодоктор лечит сам', state.up.includes('autoeat') ? '' : 'нужен «Автодоктор» из «Снабжения»'],
-        ['virtual', 'Показывать уровни выше 99 («виртуальные»)', '']
+        ['virtual', 'Показывать уровни выше 99 («виртуальные»)', ''],
+        ['bankStop', 'Останавливать работу, когда склад полон', 'иначе лишнее пропадает'],
+        ['ammoStop', 'Останавливать бой без патронов', 'иначе боец дерётся кулаками'],
+        ['hideLocked', 'Прятать закрытые отделы', ''],
+        ['fullNumbers', 'Большие числа целиком', 'иначе «1,2 млн»'],
+        ['xpLeft', 'Показывать, сколько опыта осталось до уровня', '']
       ]
         .map(
           ([key, name, note]) =>
@@ -788,6 +877,93 @@ export function playIdle(shell) {
         </div>`;
     }
 
+    function bondsHtml(state) {
+      const skills = IDLE_SKILLS.filter((skill) => idleUnlocked(state, skill.id) && idleSkillLevel(state, skill.id) < 50);
+      const picker = skills.length
+        ? `<select class="idle-select" data-bondskill>${skills.map((skill) => `<option value="${skill.id}">${esc(skill.name)} (ур. ${idleSkillLevel(state, skill.id)})</option>`).join('')}</select>`
+        : '<span class="short">все открытые отделы уже 50+</span>';
+      const cards = IDLE_BONDS.map((bond) => {
+        const why = idleCannotBond(state, bond.id, bond.skill ? skills[0]?.id : '');
+        const owned = why === 'owned' && !bond.repeat;
+        const note = { requires: 'сначала «Биржа времени»', bonds: '', full: 'банк полон', chrono: 'меньше часа в банке', level: '', owned: bond.repeat ? 'все отделы открыты' : '' }[why] ?? '';
+        return `<div class="idle-up${owned ? ' owned' : ''}">${img(`up-${bond.id}`, 'big')}
+          <div class="idle-up-body"><b>${esc(bond.name)}</b><span class="idle-small">${esc(bond.desc)}</span>
+            <span class="idle-card-io"><span class="idle-need${state.bonds < bond.cost ? ' short' : ''}"><b>${bond.cost}</b>&nbsp;обл.</span>${note ? `<span class="short">${note}</span>` : ''}${bond.skill ? picker : ''}</span></div>
+          <button type="button" class="idle-btn${owned ? '' : ' hot'}" data-bond="${bond.id}" ${why && !(bond.skill && why === 'bad-value' && skills.length) ? 'disabled' : ''}>${owned ? 'Куплено' : 'Купить'}</button></div>`;
+      }).join('');
+      const fresh = new Set(idleNewMilestones(state));
+      const reg = idleRegistry(state);
+      const names = { items: 'Предметы', enemies: 'Враги', levels: 'Уровни' };
+      const marks = Object.entries(IDLE_MILESTONES)
+        .map(([kind, list]) => `<li><span>${names[kind]} — сейчас ${percent(reg[kind])}%</span><b>${list
+          .map((mark) => {
+            const key = `${kind}${mark}`;
+            const cls = state.milestones[key] ? 'good' : fresh.has(key) ? 'warn' : 'idle-dim';
+            return `<span class="${cls}" title="${state.milestones[key] ? 'уже принесла облигацию' : fresh.has(key) ? 'даст облигацию при реструктуризации' : 'ещё не достигнута'}">${mark}%</span>`;
+          })
+          .join(' ')}</b></li>`)
+        .join('');
+      return `<section class="idle-head">
+          ${img('skill-bonds', 'huge')}
+          <div class="idle-head-text"><h2>Облигации АнКо <span class="idle-lvl">${state.bonds}</span></h2>
+            <p class="idle-dim">Облигации даёт реструктуризация: столько же, сколько акций, плюс по одной за каждую новую веху реестра.
+            Они не сгорают при реструктуризации.</p></div>
+        </section>
+        <div class="idle-store">
+          <h3>Лавка облигаций</h3><div class="idle-ups">${cards}</div>
+          <h3>Вехи реестра <span class="idle-small idle-dim">зелёные уже оплачены, жёлтые оплатятся при следующей реструктуризации</span></h3>
+          <ul class="idle-report">${marks}</ul>
+        </div>`;
+    }
+
+    /** Окно шансов: добыча врага, содержимое ящика или всё, что может дать работа. */
+    function showChances(key) {
+      const state = current();
+      const [kind, id] = key.includes(':') ? key.split(':') : ['action', key];
+      const row = (sprite, name, chance, amount = '') => `<li>${img(sprite)}<span>${esc(name)}${amount ? ` <small class="idle-dim">${amount}</small>` : ''}</span><b>${chance}</b></li>`;
+      const share = (n) => `${percent(n)}%`;
+      let title;
+      let rows = [];
+      if (kind === 'enemy') {
+        const enemy = IDLE_ENEMIES[id];
+        title = `${enemy.name}: добыча`;
+        rows = enemy.drops.map(([item, from, to, chance]) => row(item, IDLE_ITEMS[item].name, share(chance), from === to ? `×${from}` : `×${from}–${to}`));
+      } else if (kind === 'crate') {
+        const crate = IDLE_ITEMS[id].crate;
+        const total = crate.table.reduce((sum, entry) => sum + entry[3], 0);
+        title = `${IDLE_ITEMS[id].name}: ${crate.rolls} ${crate.rolls === 1 ? 'предмет' : 'предмета'} из таблицы`;
+        rows = crate.table.map(([item, from, to, weight]) => row(item, IDLE_ITEMS[item].name, share(weight / total), from === to ? `×${from}` : `×${from}–${to}`));
+      } else {
+        const action = IDLE_ACTIONS.find((entry) => entry.id === id);
+        const stim = idleStimOf(state, action.skill);
+        const tool = idleToolOf(state, action.skill);
+        const first = firstOut(action);
+        title = `${action.name}: что может выпасть`;
+        rows.push(...Object.entries(idleOutputs(state, action)).map(([item, n]) => row(item, IDLE_ITEMS[item].name, 'всегда', `×${n}`)));
+        const double = (stim?.double ?? 0) + (tool?.double ?? 0);
+        if (double) rows.push(row(first, 'Двойной выход', share(double)));
+        if (action.premium && idlePremiumChance(state, action)) rows.push(row(action.premium, IDLE_ITEMS[action.premium].name, share(idlePremiumChance(state, action)), 'вместо обычного'));
+        if (action.tierUp) rows.push(row(action.tierUp, IDLE_ITEMS[action.tierUp].name, share(0.05), 'вместо обычного'), row(first, 'Две штуки', share(0.2)));
+        for (const [item, chance] of Object.entries(action.chance ?? {})) rows.push(row(item, IDLE_ITEMS[item].name, share(chance)));
+        rows.push(row('endcoin', IDLE_ITEMS.endcoin.name, share(0.01)), row(IDLE_SKILL_PETS[action.skill], IDLE_ITEMS[IDLE_SKILL_PETS[action.skill]].name, share(1 / 4000)));
+        if (action.risk && !stim?.noRisk) rows.push(row(first, 'Обвал: нет добычи, урон', share(action.risk.fail)));
+        if (action.fatal) rows.push(row(first, 'Гибель бойца', share(action.fatal)));
+      }
+      modal.innerHTML = `<div class="idle-dialog"><h2>${esc(title)}</h2><ul class="idle-report">${rows.join('')}</ul>
+        <button type="button" class="idle-btn hot" data-modal-close>Закрыть</button></div>`;
+      modal.hidden = false;
+    }
+
+    /** «Что нового»: записи, которые игрок ещё не видел. */
+    function showChangelog(from) {
+      const entries = IDLE_CHANGELOG.filter((entry) => entry.v > from);
+      if (!entries.length) return;
+      modal.innerHTML = `<div class="idle-dialog"><h2>Что нового на смене</h2>
+        ${entries.map((entry) => `<h3>${esc(entry.title)}</h3><ul class="idle-list">${entry.items.map((line) => `<li>${esc(line)}</li>`).join('')}</ul>`).join('')}
+        <button type="button" class="idle-btn hot" data-modal-close data-log>Понятно</button></div>`;
+      modal.hidden = false;
+    }
+
     function helpHtml() {
       return `<section class="idle-head flat"><div class="idle-head-text"><h2>Справка</h2></div></section>
         <div class="idle-help">
@@ -815,7 +991,19 @@ export function playIdle(shell) {
           <p><b>НИО.</b> Сдавайте заказы научного отдела — получите очки НИО и опыт. Очки идут на особое снабжение. <b>Контракты СБ</b> — убейте N врагов, получите опыт и ЕндКоины.</p>
           <p><b>Хроно.</b> Время сверх лимита смены копится в банке и тратится на ускорение до ×10, пока консоль открыта.
           <b>Реестр</b> показывает, что открыто, и даёт реструктуризацию: начать заново ради акций, которые ускоряют всё навсегда.</p>
-          <p><b>Клавиши.</b> 1–${IDLE_SKILLS.length} — отделы, ${VIEW_KEYS[VIEWS.indexOf('combat')]} — бой, G — снаряжение, H — контракты СБ, R — НИО, T — хроно, K — реестр, S — склад, U — снабжение, ? — справка, Esc — выйти в консоль.</p>
+          <p><b>Энергия.</b> Энергоблок делает энергоячейки — их тратят Фабрикатор, Оружейная, майнинг, Чёрный рынок, Имплантология и Мем-отдел.
+          Кончились ячейки — эти отделы встают. Опасные работы энергоблока дают деньги ценой опыта, а разгон реактора может убить бойца.</p>
+          <p><b>Рецепты НИО</b> покупаются за очки НИО в «Снабжении» и открывают новые работы: аномальный реактор, чипы модификации, оружие мк2,
+          тёмные ритуалы, старшие импланты, квантовый прототип.</p>
+          <p><b>Ящики</b> покупаются в «Снабжении» или выпадают (подарки — в праздничном коридоре) и открываются на складе. Там же — <b>закупка сырья</b> за КЕ со скидкой за объём.</p>
+          <p><b>Бой.</b> Оружие бьёт ударом или ожогом (энергооружие), броня защищает от удара, а от ожога — вполовину, если вещь не даёт защиту от ожогов отдельно.
+          Удача поднимает самый слабый удар, регенерация лечит в бою, яд и горение врагов бьют со временем. Компаньонов можно надеть стопкой:
+          когда бойца ранят, один может сбежать — «Командование» (фокус опыта) удерживает их и чуть усиливает удар. Из боя с боссом не уйти,
+          а после гибели боец приходит в себя с половиной здоровья. Враги роняют пачки КЕ (продаются по 1 КЕ) и иногда ключ-карты.</p>
+          <p><b>Облигации</b> даёт реструктуризация — столько же, сколько акций, плюс по одной за каждую новую веху реестра. Их тратят в лавке облигаций.</p>
+          <p><b>Особые отделы.</b> Оружейная ускоряется разнообразием рецептов, Пищеблок иногда делает «премиум»-блюда, Имплантология может выдать имплант классом выше,
+          Мем-отдел быстро жжёт энергию. На 99-м уровне отдела продаётся плащ мастера.</p>
+          <p><b>Клавиши.</b> 1–9, 0, −, = — отделы по порядку, F — бой, G — снаряжение, H — контракты СБ, R — НИО, T — хроно, K — реестр, O — облигации, S — склад, U — снабжение, ? — справка, Esc — выйти в консоль.</p>
           <p class="idle-dim">Спрайты фракции АнКо из сборки StarHorizon (Space Station 14), автор — Xigovir. Лицензия CLA StarHorizon:
           использовать их вне сайта фракции нельзя. <a href="${sprites}CREDITS.md" target="_blank" rel="noopener">Подробнее</a>.</p>
         </div>`;
@@ -839,9 +1027,10 @@ export function playIdle(shell) {
         chrono: () => `${state.speed},${idleSpeeds(state)}`,
         registry: () => `${Object.keys(state.seen.items).length},${Object.keys(state.seen.enemies).length},${JSON.stringify(state.opt)},${state.shares},${Object.keys(state.time).map((id) => Math.floor(state.time[id] / 60000))}`,
         shop: () => `${balance},${state.rp}`,
+        bonds: () => `${state.bonds},${state.bondUps},${Math.floor(state.chrono / 3600000)},${JSON.stringify(state.milestones)},${idleNewMilestones(state)},${state.rp}`,
         combat: () => `${state.hunt?.enemy}`
       }[view];
-      return [view, lv, state.up.join(','), items, eq, mastery, selected ?? '', JSON.stringify(factors), kits, extra ? extra() : '', state.opt.virtual].join('|');
+      return [view, lv, state.up.join(','), items, eq, mastery, selected ?? '', JSON.stringify(factors), kits, extra ? extra() : '', JSON.stringify(state.opt), state.eq.pet?.id ?? ''].join('|');
     }
 
     /** Подблоки экрана боя: перерисовываются по отдельности, когда меняется их разметка. */
@@ -869,6 +1058,7 @@ export function playIdle(shell) {
       if (died && state.lastDeath) showDeath(state.lastDeath);
       deaths = state.deaths;
 
+      fullNumbers = state.opt.fullNumbers;
       $('[data-balance]').textContent = balance === null ? '…' : fmt(balance);
       const navNext = `${view}|${IDLE_SKILLS.map((skill) => shownLevel(state, skill.id)).join(',')}|${combatLevel(state)}|${state.act?.id ?? ''}|${state.fight ? 1 : 0}|${Object.keys(state.items).length}|${idleBankSize(state)}|${state.up.length}|${state.rp}|${state.speed}|${hours(state.chrono)}|${state.shares}|${state.hunt?.done}/${state.hunt?.need}`;
       if (navNext !== navShape) {
@@ -880,7 +1070,18 @@ export function playIdle(shell) {
       if (next !== shape) {
         shape = next;
         const skill = IDLE_SKILL[view];
-        const screens = { combat: combatHtml, gear: gearHtml, research: researchHtml, hunting: huntingHtml, chrono: chronoHtml, registry: registryHtml, store: storeHtml, shop: shopHtml, help: helpHtml };
+        const screens = {
+          combat: combatHtml,
+          gear: gearHtml,
+          research: researchHtml,
+          hunting: huntingHtml,
+          chrono: chronoHtml,
+          registry: registryHtml,
+          bonds: bondsHtml,
+          store: storeHtml,
+          shop: shopHtml,
+          help: helpHtml
+        };
         main.innerHTML = skill ? skillHtml(state, skill) : screens[view](state);
       }
       if (view === 'combat') paintCombat(state);
@@ -932,6 +1133,8 @@ export function playIdle(shell) {
       if (eatk && enemy) eatk.style.width = pct(1 - (fight.eNext - now) / enemy.speed);
       const food = main.querySelector('[data-food]');
       if (food) food.textContent = qty(state.eq.food?.n ?? 0);
+      const pets = main.querySelector('[data-pets]');
+      if (pets) pets.textContent = `×${qty(state.eq.pet?.n ?? 0)}`;
       const ammo = main.querySelector('[data-ammo]');
       if (ammo) ammo.textContent = qty(state.eq.ammo?.n ?? 0);
       main.querySelectorAll('[data-lootn]').forEach((label) => {
@@ -1018,7 +1221,10 @@ export function playIdle(shell) {
         const bar = main.querySelector('[data-xpbar]');
         if (bar) bar.style.width = `${to > from ? Math.min(100, ((xp - from) / (to - from)) * 100).toFixed(1) : 100}%`;
         const text = main.querySelector('[data-xptext]');
-        if (text) text.textContent = to > from ? `${qty(xp)} / ${qty(to)} опыта` : `${qty(xp)} опыта · максимум${state.opt.virtual ? ` (вирт. ${idleVirtualLevelOf(xp)})` : ''}`;
+        if (text) {
+          if (to <= from) text.textContent = `${qty(xp)} опыта · максимум${state.opt.virtual ? ` (вирт. ${idleVirtualLevelOf(xp)})` : ''}`;
+          else text.textContent = state.opt.xpLeft ? `осталось ${qty(to - xp)} опыта до ур. ${level + 1}` : `${qty(xp)} / ${qty(to)} опыта`;
+        }
       }
     }
 
@@ -1032,7 +1238,7 @@ export function playIdle(shell) {
       const kills = Object.entries(report.kills ?? {}).map(([id, n]) => `<li>${img(`mob-${id}`)}<span>${esc(IDLE_ENEMIES[id].name)}: побеждено</span><b class="good">${qty(n)}</b></li>`);
       const loot = Object.entries(report.loot ?? {}).map(([id, n]) => `<li>${img(id)}<span>${esc(IDLE_ITEMS[id].name)} (в мешок)</span><b class="good">+${qty(n)}</b></li>`);
       const died = report.died
-        ? `<p class="bad">Боец погиб${report.died.enemy ? ` (${esc(IDLE_ENEMIES[report.died.enemy].name)})` : ''}${report.died.item ? `, потеряно: ${esc(IDLE_ITEMS[report.died.item].name)}` : ''}.</p>`
+        ? `<p class="bad">Боец погиб${report.died.enemy ? ` (${esc(IDLE_ENEMIES[report.died.enemy].name)})` : report.died.action ? ' (разгон реактора)' : ''}${report.died.item ? `, потеряно: ${esc(IDLE_ITEMS[report.died.item].name)}` : ''}.</p>`
         : '';
       if (report.died) deaths = null; // смерть уже показана в отчёте
       modal.innerHTML = `<div class="idle-dialog"><h2>Пока вас не было — ${duration(report.away)}</h2>
@@ -1045,6 +1251,11 @@ export function playIdle(shell) {
         ${report.hurt ? `<p class="bad">Боец потерял на работе ${qty(report.hurt)} ОЗ${report.rested ? `, отлёживался ${qty(report.rested)} раз` : ''}.</p>` : ''}
         ${report.hunts ? `<p class="good">Выполнено контрактов СБ: ${qty(report.hunts)}.</p>` : ''}
         ${report.eaten ? `<p class="idle-dim">Автодоктор лечил бойца: ${qty(report.eaten)} раз.</p>` : ''}
+        ${report.dot ? `<p class="bad">Яд и горение: −${qty(report.dot)} ОЗ.</p>` : ''}
+        ${report.fled ? `<p class="bad">Сбежало компаньонов: ${qty(report.fled)}.</p>` : ''}
+        ${report.premium ? `<p class="good">«Премиум»-блюд: ${qty(report.premium)}.</p>` : ''}
+        ${report.tierUp ? `<p class="good">Имплантов классом выше: ${qty(report.tierUp)}.</p>` : ''}
+        ${report.wasted ? `<p class="bad">Склад был полон: пропало ${qty(report.wasted)} шт.</p>` : ''}
         ${report.banked ? `<p class="good">В хроно-банк ушло ${duration(report.banked)} — потратьте их на ускорение (экран «Хроно»).</p>` : ''}
         ${report.capped && !report.banked ? '<p class="idle-dim">Смена шла не всё время, а хроно-банк полон.</p>' : ''}
         <button type="button" class="idle-btn hot" data-modal-close>Принять смену</button></div>`;
@@ -1065,9 +1276,9 @@ export function playIdle(shell) {
 
     function showDeath(death) {
       modal.innerHTML = `<div class="idle-dialog"><h2>Боец погиб</h2>
-        <p>${death.enemy ? `${img(`mob-${death.enemy}`, 'big')} ${esc(IDLE_ENEMIES[death.enemy].name)} оказался сильнее.` : 'Бой проигран.'}</p>
+        <p>${death.enemy ? `${img(`mob-${death.enemy}`, 'big')} ${esc(IDLE_ENEMIES[death.enemy].name)} оказался сильнее.` : death.action ? 'Реактор не выдержал разгона.' : 'Бой проигран.'}</p>
         <p>${death.item ? `Потеряно снаряжение: ${img(death.item)} <b>${esc(IDLE_ITEMS[death.item].name)}</b>.` : 'Терять было нечего.'}</p>
-        <p class="idle-dim">Здоровье восстановлено. Наденьте броню получше, возьмите аптечки или выберите зону полегче.</p>
+        <p class="idle-dim">Боец очнулся в медотсеке с половиной здоровья. Наденьте броню получше, возьмите аптечки или выберите зону полегче.</p>
         <button type="button" class="idle-btn hot" data-modal-close>Понятно</button></div>`;
       modal.hidden = false;
     }
@@ -1079,10 +1290,20 @@ export function playIdle(shell) {
       const target = event.target.closest('button, a');
       if (!target || target.disabled) return;
       if (target.tagName === 'A') return;
+      const info = event.target.closest('[data-chances]');
+      if (info && target.contains(info) && info !== target) {
+        tick();
+        showChances(info.dataset.chances); // «i» на карточке работы
+        return;
+      }
       tick();
       const { dataset } = target;
       if ('close' in dataset) finish();
-      else if ('modalClose' in dataset) modal.hidden = true;
+      else if ('modalClose' in dataset) {
+        modal.hidden = true;
+        if ('log' in dataset) await act('log');
+        else if (current().log < IDLE_LOG) showChangelog(current().log); // после отчёта — что нового
+      } else if (dataset.chances) showChances(dataset.chances);
       else if (dataset.view) switchView(dataset.view);
       else if (dataset.action) {
         if (target.classList.contains('locked')) return;
@@ -1137,6 +1358,26 @@ export function playIdle(shell) {
           lastFight = '';
           switchView('mining');
         }
+      } else if (dataset.open) {
+        const result = await act('open', { item: dataset.open, qty: dataset.n === 'all' ? 'all' : 1 });
+        if (result?.got) {
+          const got = Object.entries(result.got.items).map(([id, n]) => `${IDLE_ITEMS[id].name} ×${qty(n)}`);
+          toast(`Из ящика: ${got.join(', ') || 'ничего не влезло'}`, 'good');
+        }
+      } else if (dataset.supply) {
+        const result = await act('supply', { item: dataset.supply, qty: Number(dataset.n) });
+        if (result?.supplied) toast(`Закуплено: ${IDLE_ITEMS[result.supplied.item].name} ×${qty(result.supplied.qty)} за ${qty(result.supplied.cost)} КЕ`, 'good');
+      } else if (dataset.bond) {
+        const skill = main.querySelector('[data-bondskill]')?.value ?? '';
+        const result = await act('bond', { id: dataset.bond, skill });
+        if (result?.bond) {
+          const bond = IDLE_BONDS.find((entry) => entry.id === dataset.bond);
+          const extra = result.bond.level ? `: ${SKILL_NAME(result.bond.skill)} — ур. ${result.bond.level}` : result.bond.skill ? `: открыт отдел «${SKILL_NAME(result.bond.skill)}»` : '';
+          toast(`${bond.name}${extra}`, 'good');
+        }
+      } else if (dataset.buy && 'chain' in dataset) {
+        const result = await act('buy', { upgrade: dataset.buy, chain: true });
+        if (result?.chain) toast(`Куплено по цепочке: ${result.chain.map((id) => IDLE_UPGRADES.find((up) => up.id === id).name).join(' → ')}`, 'good');
       } else if (dataset.buy) {
         const result = await act('buy', { upgrade: dataset.buy });
         if (result?.bought) toast(`Куплено: ${IDLE_UPGRADES.find((up) => up.id === result.bought).name}`, 'good');
@@ -1163,8 +1404,7 @@ export function playIdle(shell) {
         return;
       }
       if (event.ctrlKey || event.metaKey || event.altKey) return;
-      const index = event.key.length === 1 ? VIEW_KEYS.indexOf(event.key) : -1;
-      const next = index >= 0 ? VIEWS[index] : VIEW_CODES[event.code];
+      const next = VIEW_CODES[event.code];
       if (next) {
         event.preventDefault();
         event.stopPropagation();
@@ -1214,6 +1454,7 @@ export function playIdle(shell) {
       if (state.fight) view = 'combat';
       paint();
       if (first.report) showReport(first.report);
+      else if (state.log < IDLE_LOG) showChangelog(state.log);
       timers.push(setInterval(paint, TICK_MS));
       timers.push(
         setInterval(async () => {

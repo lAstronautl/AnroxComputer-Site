@@ -6,7 +6,7 @@
  * Чистые функции, без обращения к базе и к DOM.
  */
 
-export const IDLE_VERSION = 3;
+export const IDLE_VERSION = 4;
 export const BASE_OFFLINE_MS = 4 * 60 * 60 * 1000; // сколько смена идёт без игрока, пока он не заглянет
 export const IDLE_MAX_SELL = 1000000000;
 export const IDLE_BANK_BASE = 50; // сколько разных товаров помещается на складе
@@ -23,6 +23,8 @@ export const IDLE_CHRONO_BASE = 12 * 60 * 60 * 1000; // хроно-банк вм
 export const IDLE_SPEEDS = [1, 1.5, 2, 3, 5, 7.5, 10]; // ускорения хроно; 7.5 и 10 открываются снабжением
 export const IDLE_RP_BASE = 500; // очков НИО помещается в банк
 export const IDLE_HUNT_ROLLS = 2; // замен контракта СБ
+const IDLE_PET_FLEE = 0.03; // шанс, что компаньон сбежит, когда бойца ранят (меньше с «Командованием»)
+const IDLE_DOT_TICK_MS = 2000; // яд и ожоги врагов бьют раз в столько мс
 
 // отделы; market — тикер биржи, за курсом которого следуют цены продукции отдела
 export const IDLE_SKILLS = [
@@ -33,6 +35,7 @@ export const IDLE_SKILLS = [
   { id: 'science', name: 'Фабрикатор', verb: 'Сборка', desc: 'Из материалов — платы и энергоядра для машин корпорации.', market: 'GAUT' },
   { id: 'armory', name: 'Оружейная', verb: 'Производство', desc: 'Оружие, броня, патроны, аптечки и ключ-карты для бойцов АнКо.', market: 'GWPN' },
   { id: 'crypto', name: 'Майнинг ЕндКоина', verb: 'Майнинг', desc: 'Машины АнКо считают блоки. Награда — в ЕндКоинах.', market: 'ENDI' },
+  { id: 'reactor', name: 'Энергоблок', verb: 'Выработка', desc: 'Энергоячейки для всей станции: без них не работают Фабрикатор, Оружейная, майнинг и сделки.', market: 'STDU' },
   {
     id: 'contraband',
     name: 'Контрабанда',
@@ -41,7 +44,16 @@ export const IDLE_SKILLS = [
     market: 'GNG',
     locked: 'unlock-contraband'
   },
-  { id: 'blackmarket', name: 'Чёрный рынок', verb: 'Сделка', desc: 'Теневые сделки с ЕндКоинами и картами банка. Только для проверенных сотрудников.', market: 'AIB', locked: 'unlock-blackmarket' }
+  { id: 'blackmarket', name: 'Чёрный рынок', verb: 'Сделка', desc: 'Теневые сделки с ЕндКоинами и картами банка. Только для проверенных сотрудников.', market: 'AIB', locked: 'unlock-blackmarket' },
+  {
+    id: 'implants',
+    name: 'Имплантология',
+    verb: 'Сборка',
+    desc: 'Нейрочипы и импланты для бойцов. Из каждой партии может выйти имплант классом выше.',
+    market: 'SIMP',
+    locked: 'unlock-implants'
+  },
+  { id: 'memes', name: 'Мем-отдел', verb: 'Постинг', desc: 'Корпоративный юмор в промышленных масштабах. Ест энергию, производит стикеры и легенды.', market: 'ANRX', locked: 'unlock-memes' }
 ];
 
 // особые правила отделов (подробности — в idleSettleAction)
@@ -50,7 +62,11 @@ export const IDLE_RULES = {
   smelting: 'Серия: чем дольше плавильня гонит одно и то же, тем быстрее (до −10%, больше — со снабжением). Смена работы сбрасывает серию.',
   hydro: 'Лотки: с первым лотком каждая грядка заодно даёт урожай соседней слева, со вторым — и справа (если хватает уровня).',
   kitchen: 'Печи: каждая печь удваивает выход младших рецептов — первая печь удваивает первый рецепт, вторая — первые два и т. д.',
-  contraband: 'Кровь на руках: каждая партия стоит здоровья. Когда здоровья не хватает, мастерская ждёт, пока боец не отлежится.'
+  contraband: 'Кровь на руках: каждая партия стоит здоровья. Когда здоровья не хватает, мастерская ждёт, пока боец не отлежится.',
+  armory: 'Разнообразие: каждый освоенный рецепт ускоряет всю оружейную на 2% (до 5 рецептов, больше — со снабжением).',
+  reactor: 'Энергоячейки нужны другим отделам. Опасные работы энергоблока дают быстрые деньги ценой опыта, а разгон реактора может убить бойца — и хроно на них не действует.',
+  implants: 'Каждая сборка с шансом 5% даёт имплант классом выше, а с шансом 20% — два импланта.',
+  memes: 'Мемы делаются за секунды, но жгут энергоячейки. Без энергии отдел встаёт.'
 };
 
 // навыки вне отделов: опыт за заказы НИО и контракты СБ
@@ -64,7 +80,8 @@ export const IDLE_COMBAT = [
   { id: 'accuracy', name: 'Меткость', desc: 'Шанс попасть по врагу.' },
   { id: 'power', name: 'Сила', desc: 'Урон холодным оружием и кулаками.' },
   { id: 'ranged', name: 'Стрельба', desc: 'Урон огнестрелом и энергооружием.' },
-  { id: 'evasion', name: 'Защита', desc: 'Уклонение и запас здоровья.' }
+  { id: 'evasion', name: 'Защита', desc: 'Уклонение и запас здоровья.' },
+  { id: 'command', name: 'Командование', desc: 'Компаньоны реже сбегают, урон немного выше.' }
 ];
 
 export const IDLE_SLOTS = [
@@ -77,7 +94,8 @@ export const IDLE_SLOTS = [
   { id: 'neck', name: 'Шея' },
   { id: 'ammo', name: 'Патроны', stack: true },
   { id: 'food', name: 'Аптечка / еда', stack: true },
-  { id: 'pet', name: 'Компаньон' }
+  { id: 'implant', name: 'Имплант' },
+  { id: 'pet', name: 'Компаньоны', stack: true }
 ];
 
 /*
@@ -124,18 +142,18 @@ export const IDLE_ITEMS = {
 
   // оружейная: холодное оружие
   knife: { name: 'Нож АнКо', skill: 'armory', price: 5, slot: 'weapon', dmg: 6, speed: 2000, acc: 5, req: { power: 1 } },
-  stunbaton: { name: 'Шок-дубинка', skill: 'armory', price: 12, slot: 'weapon', dmg: 9, speed: 2200, acc: 8, req: { power: 5 } },
+  stunbaton: { name: 'Шок-дубинка', skill: 'armory', price: 12, slot: 'weapon', burn: true, dmg: 9, speed: 2200, acc: 8, req: { power: 5 } },
   sabre: { name: 'Сабля АнКо', skill: 'armory', price: 30, slot: 'weapon', dmg: 14, speed: 2400, acc: 12, req: { power: 15 } },
   spire: { name: 'Копьё АнКо', skill: 'armory', price: 60, slot: 'weapon', dmg: 21, speed: 2800, acc: 15, req: { power: 25 } },
   sword: { name: 'Меч АнКо', skill: 'armory', price: 90, slot: 'weapon', dmg: 26, speed: 2600, acc: 22, req: { power: 35 } },
-  line: { name: 'Энерголезвие', skill: 'armory', price: 160, slot: 'weapon', dmg: 36, speed: 2400, acc: 30, req: { power: 45 } },
+  line: { name: 'Энерголезвие', skill: 'armory', price: 160, slot: 'weapon', burn: true, dmg: 36, speed: 2400, acc: 30, req: { power: 45 } },
   // огнестрел и энергооружие
   pistol: { name: 'Пистолет АнКо', skill: 'armory', price: 16, slot: 'weapon', ranged: true, ammo: 'pistol', dmg: 8, speed: 1800, acc: 10, req: { ranged: 1 } },
   vector: { name: 'ПП «Вектор»', skill: 'armory', price: 28, slot: 'weapon', ranged: true, ammo: 'pistol', dmg: 7, speed: 1100, acc: 8, req: { ranged: 12 } },
   shotgun: { name: 'Дробовик АнКо', skill: 'armory', price: 45, slot: 'weapon', ranged: true, ammo: 'shotgun', dmg: 24, speed: 2600, acc: 6, req: { ranged: 20 } },
   rifle: { name: 'Винтовка АнКо', skill: 'armory', price: 70, slot: 'weapon', ranged: true, ammo: 'rifle', dmg: 22, speed: 2000, acc: 25, req: { ranged: 30 } },
   autorifle: { name: 'Штурмовая винтовка', skill: 'armory', price: 110, slot: 'weapon', ranged: true, ammo: 'rifle', dmg: 17, speed: 1200, acc: 22, req: { ranged: 40 } },
-  heatgun: { name: 'Тепловая пушка', skill: 'armory', price: 260, slot: 'weapon', ranged: true, ammo: 'energy', dmg: 32, speed: 2000, acc: 30, req: { ranged: 50 } },
+  heatgun: { name: 'Тепловая пушка', skill: 'armory', price: 260, slot: 'weapon', ranged: true, burn: true, ammo: 'energy', dmg: 32, speed: 2000, acc: 30, req: { ranged: 50 } },
   // патроны (одна штука — один выстрел)
   ammo_pistol: { name: 'Патроны 35 мм', skill: 'armory', price: 0.15, slot: 'ammo', kind: 'pistol' },
   ammo_shotgun: { name: 'Патроны 50 кал.', skill: 'armory', price: 0.3, slot: 'ammo', kind: 'shotgun' },
@@ -143,29 +161,29 @@ export const IDLE_ITEMS = {
   // броня
   helmet: { name: 'Каска АнКо', skill: 'armory', price: 5, slot: 'head', armor: 3, req: { evasion: 1 } },
   helmet_armor: { name: 'Бронешлем', skill: 'armory', price: 16, slot: 'head', armor: 7, req: { evasion: 12 } },
-  dusk_helm: { name: 'Шлем «Сумрак»', skill: 'armory', price: 40, slot: 'head', armor: 12, eva: 5, req: { evasion: 26 } },
-  titan_helm: { name: 'Шлем «Титан»', skill: 'armory', price: 110, slot: 'head', armor: 20, hp: 20, req: { evasion: 45 } },
+  dusk_helm: { name: 'Шлем «Сумрак»', skill: 'armory', price: 40, slot: 'head', armor: 12, burnArmor: 6, eva: 5, req: { evasion: 26 } },
+  titan_helm: { name: 'Шлем «Титан»', skill: 'armory', price: 110, slot: 'head', armor: 20, burnArmor: 8, hp: 20, req: { evasion: 45 } },
   vest: { name: 'Бронежилет АнКо', skill: 'armory', price: 10, slot: 'body', armor: 6, req: { evasion: 1 } },
   granite: { name: 'Скафандр «Гранит»', skill: 'armory', price: 30, slot: 'body', armor: 14, hp: 20, req: { evasion: 16 } },
-  knight: { name: 'Скафандр «Рыцарь»', skill: 'armory', price: 80, slot: 'body', armor: 24, hp: 40, req: { evasion: 32 } },
-  titan_suit: { name: 'Скафандр «Титан»', skill: 'armory', price: 170, slot: 'body', armor: 36, hp: 80, req: { evasion: 50 } },
+  knight: { name: 'Скафандр «Рыцарь»', skill: 'armory', price: 80, slot: 'body', armor: 24, burnArmor: 10, hp: 40, req: { evasion: 32 } },
+  titan_suit: { name: 'Скафандр «Титан»', skill: 'armory', price: 170, slot: 'body', armor: 36, burnArmor: 16, hp: 80, req: { evasion: 50 } },
   gloves: { name: 'Перчатки АнКо', skill: 'armory', price: 4, slot: 'hands', acc: 5, req: { accuracy: 1 } },
   kazmie_gloves: { name: 'Перчатки казми', skill: 'armory', price: 12, slot: 'hands', acc: 10, armor: 2, req: { accuracy: 18 } },
   titan_gloves: { name: 'Перчатки «Титан»', skill: 'armory', price: 45, slot: 'hands', acc: 18, armor: 5, req: { accuracy: 40 } },
   boots: { name: 'Ботинки АнКо', skill: 'armory', price: 4, slot: 'feet', eva: 4, req: { evasion: 1 } },
   heavy_boots: { name: 'Тяжёлые ботинки', skill: 'armory', price: 12, slot: 'feet', armor: 4, eva: 6, req: { evasion: 15 } },
   magboots: { name: 'Магнитные ботинки', skill: 'armory', price: 50, slot: 'feet', eva: 14, req: { evasion: 36 } },
-  glasses: { name: 'Очки АнКо', skill: 'armory', price: 5, slot: 'eyes', acc: 4, req: { accuracy: 5 } },
-  glasseshud: { name: 'Тактический ИЛС', skill: 'armory', price: 25, slot: 'eyes', acc: 12, req: { accuracy: 28 } },
-  glassesnight: { name: 'ПНВ АнКо', skill: 'armory', price: 70, slot: 'eyes', acc: 20, eva: 5, req: { accuracy: 48 } },
+  glasses: { name: 'Очки АнКо', skill: 'armory', price: 5, slot: 'eyes', acc: 4, luck: 5, req: { accuracy: 5 } },
+  glasseshud: { name: 'Тактический ИЛС', skill: 'armory', price: 25, slot: 'eyes', acc: 12, luck: 8, req: { accuracy: 28 } },
+  glassesnight: { name: 'ПНВ АнКо', skill: 'armory', price: 70, slot: 'eyes', acc: 20, eva: 5, luck: 12, req: { accuracy: 48 } },
   // медицина (слот «еда»)
   medkit: { name: 'Аптечка АнКо', skill: 'armory', price: 6, slot: 'food', heal: 70 },
   medipen: { name: 'Медипен «Омега»', skill: 'armory', price: 18, slot: 'food', heal: 160 },
   // доступ к боссам
   keycard: { name: 'Ключ-карта сектора', skill: 'armory', price: 20 },
   // трофеи боссов
-  medal: { name: 'Медаль АнКо', skill: 'armory', price: 150, slot: 'neck', acc: 8, hp: 30, req: { evasion: 20 } },
-  cloak: { name: 'Плащ консула', skill: 'armory', price: 300, slot: 'neck', eva: 12, hp: 40, armor: 4, req: { evasion: 35 } },
+  medal: { name: 'Медаль АнКо', skill: 'armory', price: 150, slot: 'neck', acc: 8, hp: 30, regen: 1, req: { evasion: 20 } },
+  cloak: { name: 'Плащ консула', skill: 'armory', price: 300, slot: 'neck', eva: 12, hp: 40, armor: 4, burnArmor: 8, req: { evasion: 35 } },
 
   // стимуляторы: кладутся в отдел, действуют IDLE_STIM_CHARGES циклов
   stim_hydro: { name: 'Удобрение АнКо', skill: 'kitchen', price: 4, stim: { skill: 'hydro', next: 0.2, text: '20% шанс урожая следующей культуры' } },
@@ -202,6 +220,68 @@ export const IDLE_ITEMS = {
   mgcase: { name: 'Кейс MiliGalax', skill: 'blackmarket', price: 110 },
   blackcard: { name: 'Чёрная карта банка', skill: 'blackmarket', price: 340 },
 
+  // энергоблок
+  energy: { name: 'Энергоячейка', skill: 'reactor', price: 0.15 },
+  kecash: { name: 'Пачка крипто-ендов', skill: 'crypto', price: 1, fixed: true },
+  // особые товары
+  bosspart: { name: 'Обломок босса', skill: 'armory', price: 25 },
+  modchip: { name: 'Чип модификации', skill: 'blackmarket', price: 80 },
+  quantum: { name: 'Квантовый прототип', skill: 'science', price: 900 },
+  // ящики: открываются со склада, rolls — сколько раз тянуть из таблицы [товар, от, до, вес]
+  crate_supply: {
+    name: 'Ящик снабжения',
+    skill: 'armory',
+    price: 30,
+    crate: { rolls: 3, table: [['rock', 20, 60, 30], ['kazmie', 5, 15, 20], ['ardon', 3, 8, 15], ['medkit', 2, 5, 15], ['ammo_pistol', 20, 60, 10], ['energy', 50, 150, 10]] }
+  },
+  crate_weapon: {
+    name: 'Оружейный ящик',
+    skill: 'armory',
+    price: 80,
+    crate: {
+      rolls: 1,
+      table: [['knife', 1, 1, 20], ['pistol', 1, 1, 18], ['stunbaton', 1, 1, 15], ['vector', 1, 1, 12], ['sabre', 1, 1, 10], ['shotgun', 1, 1, 8], ['rifle', 1, 1, 6], ['spire', 1, 1, 5], ['sword', 1, 1, 3], ['autorifle', 1, 1, 2], ['heatgun', 1, 1, 1]]
+    }
+  },
+  crate_boss: {
+    name: 'Трофейный ящик',
+    skill: 'armory',
+    price: 200,
+    crate: { rolls: 2, table: [['modchip', 1, 2, 30], ['keycard', 1, 2, 30], ['core', 1, 3, 20], ['medal', 1, 1, 10], ['cloak', 1, 1, 6], ['pet_titan', 1, 1, 2], ['pet_knight', 1, 1, 2]] }
+  },
+  gift: {
+    name: 'Подарок АнКо',
+    skill: 'kitchen',
+    price: 15,
+    crate: { rolls: 2, table: [['kecash', 20, 100, 40], ['drink', 2, 5, 20], ['q_ardonwine', 1, 2, 15], ['santa_hat', 1, 1, 10], ['crate_supply', 1, 1, 10], ['pet_uma', 1, 1, 1]] }
+  },
+  santa_hat: { name: 'Праздничный колпак', skill: 'kitchen', price: 60, slot: 'head', armor: 4, luck: 15, regen: 1, req: { evasion: 10 } },
+  // премиальная еда пищеблока
+  q_ardonwater: { name: 'Ардоновая вода «Премиум»', skill: 'kitchen', price: 3.2, slot: 'food', heal: 13 },
+  q_snacks: { name: 'Снеки АнКо «Премиум»', skill: 'kitchen', price: 4.5, slot: 'food', heal: 22 },
+  q_drink: { name: 'Энергетик «Премиум»', skill: 'kitchen', price: 10, slot: 'food', heal: 40 },
+  q_ration: { name: 'Сухпаёк «Премиум»', skill: 'kitchen', price: 17.5, slot: 'food', heal: 80 },
+  q_ardonwine: { name: 'Ардоновое вино «Премиум»', skill: 'kitchen', price: 19.5, slot: 'food', heal: 64 },
+  q_ardonvodka: { name: 'Ардоновая водка «Премиум»', skill: 'kitchen', price: 60, slot: 'food', heal: 145 },
+  // модифицированное оружие (чипы модификации)
+  sword_mk2: { name: 'Меч АнКо мк2', skill: 'armory', price: 300, slot: 'weapon', dmg: 34, speed: 2400, acc: 30, luck: 10, req: { power: 45 } },
+  line_mk2: { name: 'Энерголезвие мк2', skill: 'armory', price: 520, slot: 'weapon', burn: true, dmg: 47, speed: 2200, acc: 40, req: { power: 55 } },
+  autorifle_mk2: { name: 'Штурмовая винтовка мк2', skill: 'armory', price: 380, slot: 'weapon', ranged: true, ammo: 'rifle', dmg: 22, speed: 1100, acc: 30, req: { ranged: 50 } },
+  heatgun_mk2: { name: 'Тепловая пушка мк2', skill: 'armory', price: 800, slot: 'weapon', ranged: true, burn: true, ammo: 'energy', dmg: 42, speed: 1800, acc: 40, req: { ranged: 60 } },
+  // импланты: каждый класс сильнее
+  implant_1: { name: 'Нейрочип I', skill: 'implants', price: 8, slot: 'implant', acc: 3, req: { accuracy: 1 } },
+  implant_2: { name: 'Имплант II «Рефлекс»', skill: 'implants', price: 25, slot: 'implant', eva: 4, hp: 10, req: { accuracy: 10 } },
+  implant_3: { name: 'Имплант III «Регенерат»', skill: 'implants', price: 70, slot: 'implant', acc: 6, regen: 1, req: { accuracy: 20 } },
+  implant_4: { name: 'Имплант IV «Панцирь»', skill: 'implants', price: 180, slot: 'implant', armor: 4, burnArmor: 6, hp: 20, req: { accuracy: 30 } },
+  implant_5: { name: 'Имплант V «Фортуна»', skill: 'implants', price: 450, slot: 'implant', acc: 10, eva: 10, luck: 10, req: { accuracy: 40 } },
+  implant_6: { name: 'Имплант VI «Титан»', skill: 'implants', price: 1200, slot: 'implant', hp: 50, regen: 2, luck: 15, armor: 6, req: { accuracy: 50 } },
+  // мем-отдел
+  meme_sticker: { name: 'Стикер с Рипси', skill: 'memes', price: 0.8 },
+  meme_chat: { name: 'Флуд в корпоративном чате', skill: 'memes', price: 1.8 },
+  meme_voice: { name: 'Голосовое на 40 минут', skill: 'memes', price: 4 },
+  meme_print: { name: 'Мем на принтере НИО', skill: 'memes', price: 9 },
+  meme_legend: { name: 'Легендарный пост', skill: 'memes', price: 70 },
+
   endcoin: { name: 'ЕндКоин', skill: 'crypto', price: 2.5 },
   cryptodisk: { name: 'Диск-кошелёк ЕндКоина', skill: 'crypto', price: 32 },
   cryptokey: { name: 'Крипто-ключ АнКо', skill: 'crypto', price: 58 },
@@ -217,9 +297,21 @@ export const IDLE_ITEMS = {
   pet_luma: { name: 'Плюшевая Люма', skill: 'crypto', price: 200, slot: 'pet', pet: { skill: 'crypto', speed: 0.95 } },
   pet_catsoid2: { name: 'Кетсоид-контрабандист', skill: 'contraband', price: 250, slot: 'pet', pet: { skill: 'contraband', speed: 0.95 } },
   pet_uma2: { name: 'Ума-брокер', skill: 'blackmarket', price: 250, slot: 'pet', pet: { skill: 'blackmarket', speed: 0.95 } },
+  pet_implants: { name: 'Нейро-Рипси', skill: 'implants', price: 300, slot: 'pet', pet: { skill: 'implants', speed: 0.95 } },
+  pet_memes: { name: 'Кот-мемолог', skill: 'memes', price: 300, slot: 'pet', pet: { skill: 'memes', speed: 0.95 } },
+  pet_reactor: { name: 'Плюшевый реактор', skill: 'reactor', price: 200, slot: 'pet', pet: { skill: 'reactor', speed: 0.95 } },
+  // тёмные компаньоны: после ритуала контрабанды — быстрее в отделе и злее в бою
+  pet_ripsi_dark: { name: 'Тёмный Рипси', skill: 'contraband', price: 900, slot: 'pet', pet: { skill: 'mining', speed: 0.9, dmg: 0.1 } },
+  pet_engineer_dark: { name: 'Тёмный инженер', skill: 'contraband', price: 900, slot: 'pet', pet: { skill: 'smelting', speed: 0.9, armor: 8 } },
+  pet_crab_dark: { name: 'Тёмный бот-краб', skill: 'contraband', price: 900, slot: 'pet', pet: { skill: 'armory', speed: 0.9, dmg: 0.12 } },
   pet_titan: { name: 'Плюшевый Титан', skill: 'armory', price: 400, slot: 'pet', pet: { dmg: 0.1 } },
   pet_knight: { name: 'Плюшевый Рыцарь', skill: 'armory', price: 400, slot: 'pet', pet: { armor: 10 } }
 };
+
+// плащи мастера: за 99-й уровень отдела, отдел работает на 10% быстрее
+for (const skill of IDLE_SKILLS) {
+  IDLE_ITEMS[`cape_${skill.id}`] = { name: `Плащ мастера: ${skill.name}`, skill: skill.id, price: 5000, slot: 'neck', acc: 5, eva: 5, hp: 20, cape: skill.id, req: { [skill.id]: 99 } };
+}
 
 const IDLE_SEC = 1000;
 
@@ -245,12 +337,12 @@ export const IDLE_ACTIONS = [
   { id: 'grow-bigmushroom', skill: 'hydro', name: 'Гигантские грибы', level: 35, time: 7 * IDLE_SEC, xp: 33, in: {}, out: { bigmushroom: 1 }, chance: { mimic: 0.02 } },
   { id: 'grow-mimic', skill: 'hydro', name: 'Цветы-мимики', level: 50, time: 10 * IDLE_SEC, xp: 65, in: {}, out: { mimic: 1 } },
 
-  { id: 'cook-water', skill: 'kitchen', name: 'Ардоновая вода', level: 1, time: 4 * IDLE_SEC, xp: 7, in: { grass: 3 }, out: { ardonwater: 1 } },
-  { id: 'cook-snacks', skill: 'kitchen', name: 'Снеки АнКо', level: 8, time: 4 * IDLE_SEC, xp: 10, in: { mushroom: 2, grass: 1 }, out: { snacks: 1 } },
-  { id: 'cook-drink', skill: 'kitchen', name: 'Энергетик АнКо', level: 18, time: 5 * IDLE_SEC, xp: 18, in: { ballflower: 2, ardonwater: 1 }, out: { drink: 1 } },
-  { id: 'cook-ration', skill: 'kitchen', name: 'Сухпаёк АнКо', level: 30, time: 6 * IDLE_SEC, xp: 28, in: { bigmushroom: 1, snacks: 2 }, out: { ration: 1 } },
-  { id: 'cook-wine', skill: 'kitchen', name: 'Ардоновое вино', level: 40, time: 7 * IDLE_SEC, xp: 40, in: { vine: 3, ardonwater: 1 }, out: { ardonwine: 1 } },
-  { id: 'cook-vodka', skill: 'kitchen', name: 'Ардоновая водка', level: 55, time: 9 * IDLE_SEC, xp: 65, in: { mimic: 2, ardonwine: 1 }, out: { ardonvodka: 1 } },
+  { id: 'cook-water', skill: 'kitchen', name: 'Ардоновая вода', level: 1, time: 4 * IDLE_SEC, xp: 7, in: { grass: 3 }, out: { ardonwater: 1 }, premium: 'q_ardonwater' },
+  { id: 'cook-snacks', skill: 'kitchen', name: 'Снеки АнКо', level: 8, time: 4 * IDLE_SEC, xp: 10, in: { mushroom: 2, grass: 1 }, out: { snacks: 1 }, premium: 'q_snacks' },
+  { id: 'cook-drink', skill: 'kitchen', name: 'Энергетик АнКо', level: 18, time: 5 * IDLE_SEC, xp: 18, in: { ballflower: 2, ardonwater: 1 }, out: { drink: 1 }, premium: 'q_drink' },
+  { id: 'cook-ration', skill: 'kitchen', name: 'Сухпаёк АнКо', level: 30, time: 6 * IDLE_SEC, xp: 28, in: { bigmushroom: 1, snacks: 2 }, out: { ration: 1 }, premium: 'q_ration' },
+  { id: 'cook-wine', skill: 'kitchen', name: 'Ардоновое вино', level: 40, time: 7 * IDLE_SEC, xp: 40, in: { vine: 3, ardonwater: 1 }, out: { ardonwine: 1 }, premium: 'q_ardonwine' },
+  { id: 'cook-vodka', skill: 'kitchen', name: 'Ардоновая водка', level: 55, time: 9 * IDLE_SEC, xp: 65, in: { mimic: 2, ardonwine: 1 }, out: { ardonvodka: 1 }, premium: 'q_ardonvodka' },
 
   { id: 'build-other', skill: 'science', name: 'Плата общего назначения', level: 1, time: 5 * IDLE_SEC, xp: 10, in: { kazmie: 2 }, out: { board_other: 1 } },
   { id: 'build-console', skill: 'science', name: 'Консольная плата', level: 8, time: 5 * IDLE_SEC, xp: 14, in: { kazmie: 1, ardon: 1 }, out: { board_console: 1 } },
@@ -337,8 +429,54 @@ export const IDLE_ACTIONS = [
   { id: 'crypto-farm', skill: 'crypto', name: 'Ферма на платах', level: 10, time: 12 * IDLE_SEC, xp: 20, in: { board_other: 1 }, out: { endcoin: 3 } },
   { id: 'crypto-rig', skill: 'crypto', name: 'Крипто-риг', level: 22, time: 14 * IDLE_SEC, xp: 35, in: { board_crypto: 1, board_console: 1 }, out: { cryptodisk: 1 } },
   { id: 'crypto-drill', skill: 'crypto', name: 'Буровой майнер', level: 35, time: 16 * IDLE_SEC, xp: 55, in: { board_drill: 1, board_engine: 1 }, out: { cryptokey: 1 } },
-  { id: 'crypto-core', skill: 'crypto', name: 'Ядро ЕндКоина', level: 50, time: 20 * IDLE_SEC, xp: 90, in: { board_proto: 1, core: 1 }, out: { bankcard: 1 } }
+  { id: 'crypto-core', skill: 'crypto', name: 'Ядро ЕндКоина', level: 50, time: 20 * IDLE_SEC, xp: 90, in: { board_proto: 1, core: 1 }, out: { bankcard: 1 } },
+
+  // энергоблок; recipe — рецепт НИО, без которого работу не начать
+  { id: 'pw-bike', skill: 'reactor', name: 'Ручная динамо-машина', level: 1, time: 3 * IDLE_SEC, xp: 5, in: {}, out: { energy: 2 } },
+  { id: 'pw-solar', skill: 'reactor', name: 'Солнечные панели', level: 8, time: 4 * IDLE_SEC, xp: 10, in: { kazmie: 1 }, out: { energy: 8 } },
+  { id: 'pw-plasma', skill: 'reactor', name: 'Плазменный котёл', level: 20, time: 5 * IDLE_SEC, xp: 20, in: { ardon_ore: 2 }, out: { energy: 16 } },
+  { id: 'pw-ardon', skill: 'reactor', name: 'Ардоновый реактор', level: 35, time: 6 * IDLE_SEC, xp: 35, in: { ardon_crystal: 1 }, out: { energy: 35 } },
+  { id: 'pw-anomaly', skill: 'reactor', name: 'Аномальный реактор', level: 50, time: 8 * IDLE_SEC, xp: 60, in: { anomaly: 1 }, out: { energy: 90 }, recipe: 'rc-anomaly' },
+  // опасные работы: деньги ценой опыта, разгон с шансом гибели (fatal) и без хроно (noChrono)
+  { id: 'pw-scrap', skill: 'reactor', name: 'Сдать запчасти генератора на лом', level: 15, time: 5 * IDLE_SEC, xp: -30, in: {}, out: { kecash: 25 } },
+  { id: 'pw-overload', skill: 'reactor', name: 'Разогнать реактор до предела', level: 45, time: 10 * IDLE_SEC, xp: 150, in: { ardon_crystal: 2 }, out: { energy: 400 }, fatal: 0.1, noChrono: true },
+
+  // особые рецепты
+  { id: 'build-quantum', skill: 'science', name: 'Квантовый прототип', level: 65, time: 30 * IDLE_SEC, xp: 300, recipe: 'rc-quantum',
+    in: { rock: 1, kazmie: 1, ardon: 1, grass: 1, mushroom: 1, ballflower: 1, vine: 1, ardonwater: 1, snacks: 1, board_other: 1, board_console: 1, endcoin: 1, ardon_crystal: 1, efs_crystal: 1, anomaly: 1 },
+    out: { quantum: 1 } },
+  { id: 'bm-modchip', skill: 'blackmarket', name: 'Чипы модификации', level: 30, time: 10 * IDLE_SEC, xp: 60, in: { greypda: 1, cryptodisk: 1 }, out: { modchip: 1 }, recipe: 'rc-modchip' },
+  { id: 'arm-mk2-sword', skill: 'armory', name: 'Модификация: меч мк2', level: 45, time: 12 * IDLE_SEC, xp: 90, in: { sword: 1, modchip: 2 }, out: { sword_mk2: 1 }, recipe: 'rc-mk2' },
+  { id: 'arm-mk2-autorifle', skill: 'armory', name: 'Модификация: винтовка мк2', level: 50, time: 12 * IDLE_SEC, xp: 100, in: { autorifle: 1, modchip: 3 }, out: { autorifle_mk2: 1 }, recipe: 'rc-mk2' },
+  { id: 'arm-mk2-line', skill: 'armory', name: 'Модификация: энерголезвие мк2', level: 55, time: 14 * IDLE_SEC, xp: 115, in: { line: 1, modchip: 3 }, out: { line_mk2: 1 }, recipe: 'rc-mk2' },
+  { id: 'arm-mk2-heatgun', skill: 'armory', name: 'Модификация: тепловая пушка мк2', level: 60, time: 16 * IDLE_SEC, xp: 130, in: { heatgun: 1, modchip: 4 }, out: { heatgun_mk2: 1 }, recipe: 'rc-mk2' },
+  // ритуалы контрабанды: компаньон отдела становится тёмным
+  { id: 'smug-ritual-ripsi', skill: 'contraband', name: 'Ритуал: Тёмный Рипси', level: 30, time: 20 * IDLE_SEC, xp: 150, in: { pet_ripsi: 1, ardonvodka: 1 }, out: { pet_ripsi_dark: 1 }, blood: 30, recipe: 'rc-ritual' },
+  { id: 'smug-ritual-engineer', skill: 'contraband', name: 'Ритуал: Тёмный инженер', level: 40, time: 20 * IDLE_SEC, xp: 180, in: { pet_engineer: 1, ardonvodka: 1 }, out: { pet_engineer_dark: 1 }, blood: 40, recipe: 'rc-ritual' },
+  { id: 'smug-ritual-crab', skill: 'contraband', name: 'Ритуал: Тёмный бот-краб', level: 50, time: 20 * IDLE_SEC, xp: 220, in: { pet_crab: 1, ardonvodka: 2 }, out: { pet_crab_dark: 1 }, blood: 50, recipe: 'rc-ritual' },
+
+  // имплантология: tierUp — шанс получить следующий класс, twin — шанс двух штук
+  { id: 'imp-1', skill: 'implants', name: 'Нейрочип I', level: 1, time: 6 * IDLE_SEC, xp: 12, in: { board_other: 1 }, out: { implant_1: 1 }, tierUp: 'implant_2' },
+  { id: 'imp-2', skill: 'implants', name: 'Имплант II', level: 10, time: 8 * IDLE_SEC, xp: 25, in: { implant_1: 2, ardon: 1 }, out: { implant_2: 1 }, tierUp: 'implant_3' },
+  { id: 'imp-3', skill: 'implants', name: 'Имплант III', level: 22, time: 10 * IDLE_SEC, xp: 45, in: { implant_2: 2, board_console: 1 }, out: { implant_3: 1 }, tierUp: 'implant_4' },
+  { id: 'imp-4', skill: 'implants', name: 'Имплант IV', level: 35, time: 12 * IDLE_SEC, xp: 70, in: { implant_3: 2, ardon_crystal: 2 }, out: { implant_4: 1 }, tierUp: 'implant_5', recipe: 'rc-implants' },
+  { id: 'imp-5', skill: 'implants', name: 'Имплант V', level: 48, time: 14 * IDLE_SEC, xp: 100, in: { implant_4: 2, core: 1 }, out: { implant_5: 1 }, tierUp: 'implant_6', recipe: 'rc-implants' },
+  { id: 'imp-6', skill: 'implants', name: 'Имплант VI', level: 60, time: 16 * IDLE_SEC, xp: 140, in: { implant_5: 2, board_proto: 1 }, out: { implant_6: 1 }, recipe: 'rc-implants' },
+
+  // мем-отдел
+  { id: 'meme-sticker', skill: 'memes', name: 'Стикеры с Рипси', level: 1, time: 1 * IDLE_SEC, xp: 2, in: {}, out: { meme_sticker: 1 } },
+  { id: 'meme-chat', skill: 'memes', name: 'Флуд в корпоративном чате', level: 10, time: 1.5 * IDLE_SEC, xp: 5, in: {}, out: { meme_chat: 1 } },
+  { id: 'meme-voice', skill: 'memes', name: 'Голосовое на 40 минут', level: 25, time: 2 * IDLE_SEC, xp: 10, in: {}, out: { meme_voice: 1 } },
+  { id: 'meme-print', skill: 'memes', name: 'Мем на принтере НИО', level: 40, time: 3 * IDLE_SEC, xp: 22, in: { kazmie: 1 }, out: { meme_print: 1 } },
+  { id: 'meme-legend', skill: 'memes', name: 'Легендарный пост', level: 60, time: 6 * IDLE_SEC, xp: 85, in: { meme_print: 2, meme_voice: 2 }, out: { meme_legend: 1 } }
 ];
+
+// энергоячейки на цикл: отделы, которым нужна энергия, и сколько её уходит (растёт с уровнем работы)
+const IDLE_ENERGY_USE = { science: 4, armory: 6, crypto: 3, blackmarket: 4, implants: 3, memes: 1 };
+for (const action of IDLE_ACTIONS) {
+  const per = IDLE_ENERGY_USE[action.skill];
+  if (per) action.in = { energy: Math.max(1, Math.ceil((action.level + 1) / per)), ...action.in };
+}
 
 // компаньон, которого можно найти в каждом отделе
 export const IDLE_SKILL_PETS = {
@@ -350,43 +488,54 @@ export const IDLE_SKILL_PETS = {
   armory: 'pet_crab',
   crypto: 'pet_luma',
   contraband: 'pet_catsoid2',
-  blackmarket: 'pet_uma2'
+  blackmarket: 'pet_uma2',
+  reactor: 'pet_reactor',
+  implants: 'pet_implants',
+  memes: 'pet_memes'
 };
 
 /*
  * Враги. hp — здоровье, acc / eva — меткость и уклонение, hit — наибольший удар, speed — мс между ударами,
- * armor — броня; drops — что выпадает: [товар, от, до, шанс].
+ * armor — броня от ударов, burnArmor — от ожогов (по умолчанию половина брони); burn — враг бьёт ожогом;
+ * dot — яд или горение после попадания: { dmg, ms }; drops — что выпадает: [товар, от, до, шанс].
  */
 export const IDLE_ENEMIES = {
-  mouse: { name: 'Тоннельная мышь', hp: 10, acc: 3, eva: 2, hit: 2, speed: 2600, armor: 0, drops: [['endcoin', 1, 1, 0.5], ['rock', 1, 3, 0.4]] },
-  pica: { name: 'Пика', hp: 18, acc: 4, eva: 4, hit: 3, speed: 2600, armor: 0, drops: [['grass', 2, 5, 0.6], ['mushroom', 1, 2, 0.3], ['endcoin', 1, 2, 0.5]] },
-  slice: { name: 'Тоннельный ползун', hp: 28, acc: 6, eva: 6, hit: 4, speed: 2800, armor: 0, drops: [['kazmie_ore', 3, 6, 0.6], ['ammo_pistol', 3, 8, 0.3], ['endcoin', 1, 3, 0.6]] },
-  spider: { name: 'Технопаук', hp: 40, acc: 9, eva: 8, hit: 5, speed: 2600, armor: 1, drops: [['board_other', 1, 1, 0.25], ['kazmie', 1, 2, 0.5], ['endcoin', 2, 4, 0.7]] },
+  mouse: { name: 'Тоннельная мышь', hp: 10, acc: 3, eva: 2, hit: 2, speed: 2600, armor: 0, drops: [['endcoin', 1, 1, 0.5], ['rock', 1, 3, 0.4], ['kecash', 1, 2, 0.5]] },
+  pica: { name: 'Пика', hp: 18, acc: 4, eva: 4, hit: 3, speed: 2600, armor: 0, drops: [['grass', 2, 5, 0.6], ['mushroom', 1, 2, 0.3], ['endcoin', 1, 2, 0.5], ['kecash', 1, 2, 0.5]] },
+  slice: { name: 'Тоннельный ползун', hp: 28, acc: 6, eva: 6, hit: 4, speed: 2800, armor: 0, drops: [['kazmie_ore', 3, 6, 0.6], ['ammo_pistol', 3, 8, 0.3], ['endcoin', 1, 3, 0.6], ['kecash', 1, 2, 0.5]] },
+  spider: { name: 'Технопаук', dot: { dmg: 1, ms: 8000 }, hp: 40, acc: 9, eva: 8, hit: 5, speed: 2600, armor: 1, drops: [['board_other', 1, 1, 0.25], ['kazmie', 1, 2, 0.5], ['endcoin', 2, 4, 0.7], ['kecash', 1, 3, 0.5]] },
 
-  tonk: { name: 'Тонк', hp: 120, acc: 26, eva: 18, hit: 12, speed: 2800, armor: 3, drops: [['ardon_ore', 3, 8, 0.7], ['endcoin', 2, 5, 0.7]] },
-  flyer: { name: 'Красный летун', hp: 90, acc: 34, eva: 32, hit: 11, speed: 1800, armor: 1, drops: [['ardon_crystal', 1, 2, 0.4], ['vine', 2, 4, 0.4], ['endcoin', 2, 5, 0.7]] },
-  minebot: { name: 'Сбойный шахтобот', hp: 160, acc: 30, eva: 22, hit: 15, speed: 2600, armor: 6, drops: [['ardon', 1, 3, 0.6], ['board_drill', 1, 1, 0.08], ['ammo_pistol', 5, 12, 0.4], ['endcoin', 3, 6, 0.7]] },
-  crab: { name: 'Бот-краб', hp: 200, acc: 34, eva: 26, hit: 17, speed: 2800, armor: 8, drops: [['kazmie_plate', 1, 2, 0.5], ['board_console', 1, 1, 0.3], ['endcoin', 3, 7, 0.7]] },
+  tonk: { name: 'Тонк', hp: 120, acc: 26, eva: 18, hit: 12, speed: 2800, armor: 3, drops: [['ardon_ore', 3, 8, 0.7], ['endcoin', 2, 5, 0.7], ['kecash', 1, 10, 0.5], ['keycard', 1, 1, 0.01]] },
+  flyer: { name: 'Красный летун', burn: true, hp: 90, acc: 34, eva: 32, hit: 11, speed: 1800, armor: 1, drops: [['ardon_crystal', 1, 2, 0.4], ['vine', 2, 4, 0.4], ['endcoin', 2, 5, 0.7], ['kecash', 1, 7, 0.5], ['keycard', 1, 1, 0.01]] },
+  minebot: { name: 'Сбойный шахтобот', hp: 160, acc: 30, eva: 22, hit: 15, speed: 2600, armor: 6, burnArmor: 1, drops: [['ardon', 1, 3, 0.6], ['board_drill', 1, 1, 0.08], ['ammo_pistol', 5, 12, 0.4], ['endcoin', 3, 6, 0.7], ['kecash', 1, 13, 0.5], ['keycard', 1, 1, 0.01]] },
+  crab: { name: 'Бот-краб', hp: 200, acc: 34, eva: 26, hit: 17, speed: 2800, armor: 8, burnArmor: 2, drops: [['kazmie_plate', 1, 2, 0.5], ['board_console', 1, 1, 0.3], ['endcoin', 3, 7, 0.7], ['kecash', 1, 16, 0.5], ['keycard', 1, 1, 0.01]] },
 
-  scout: { name: 'Дрон-разведчик', hp: 180, acc: 48, eva: 44, hit: 18, speed: 1600, armor: 4, drops: [['board_crypto', 1, 1, 0.15], ['ammo_rifle', 5, 12, 0.4], ['endcoin', 4, 8, 0.7]] },
-  combatbot: { name: 'Боевой бот', hp: 320, acc: 52, eva: 38, hit: 26, speed: 2400, armor: 12, drops: [['ardon_plate', 1, 1, 0.4], ['ammo_shotgun', 5, 12, 0.4], ['endcoin', 5, 10, 0.7]] },
-  mushbot: { name: 'Сбойный дрон-садовник', hp: 260, acc: 46, eva: 40, hit: 22, speed: 2200, armor: 8, drops: [['bigmushroom', 2, 4, 0.6], ['mimic', 1, 1, 0.2], ['endcoin', 4, 9, 0.7]] },
-  assault: { name: 'Штурмовой дрон', hp: 380, acc: 58, eva: 50, hit: 28, speed: 2000, armor: 10, drops: [['efs_crystal', 1, 3, 0.5], ['board_engine', 1, 1, 0.12], ['endcoin', 6, 12, 0.7]] },
+  scout: { name: 'Дрон-разведчик', burn: true, hp: 180, acc: 48, eva: 44, hit: 18, speed: 1600, armor: 4, drops: [['board_crypto', 1, 1, 0.15], ['ammo_rifle', 5, 12, 0.4], ['endcoin', 4, 8, 0.7], ['kecash', 1, 15, 0.5], ['keycard', 1, 1, 0.01]] },
+  combatbot: { name: 'Боевой бот', hp: 320, acc: 52, eva: 38, hit: 26, speed: 2400, armor: 12, burnArmor: 3, drops: [['ardon_plate', 1, 1, 0.4], ['ammo_shotgun', 5, 12, 0.4], ['endcoin', 5, 10, 0.7], ['kecash', 1, 26, 0.5], ['keycard', 1, 1, 0.01]] },
+  mushbot: { name: 'Сбойный дрон-садовник', dot: { dmg: 3, ms: 10000 }, hp: 260, acc: 46, eva: 40, hit: 22, speed: 2200, armor: 8, drops: [['bigmushroom', 2, 4, 0.6], ['mimic', 1, 1, 0.2], ['endcoin', 4, 9, 0.7], ['kecash', 1, 21, 0.5], ['keycard', 1, 1, 0.01]] },
+  assault: { name: 'Штурмовой дрон', hp: 380, acc: 58, eva: 50, hit: 28, speed: 2000, armor: 10, drops: [['efs_crystal', 1, 3, 0.5], ['board_engine', 1, 1, 0.12], ['endcoin', 6, 12, 0.7], ['kecash', 1, 31, 0.5], ['keycard', 1, 1, 0.01]] },
 
-  cyclop: { name: 'Циклоп', hp: 600, acc: 70, eva: 55, hit: 38, speed: 2600, armor: 20, drops: [['ardon_block', 1, 1, 0.4], ['core', 1, 1, 0.08], ['endcoin', 8, 16, 0.8]] },
-  predator: { name: 'Хищник', hp: 520, acc: 84, eva: 72, hit: 42, speed: 2000, armor: 14, drops: [['anomaly', 1, 2, 0.4], ['board_proto', 1, 1, 0.04], ['endcoin', 8, 16, 0.8]] },
-  titanbot: { name: 'Взбесившийся Титан', hp: 900, acc: 78, eva: 50, hit: 50, speed: 3000, armor: 30, drops: [['ardon_block', 1, 2, 0.5], ['core', 1, 1, 0.12], ['endcoin', 10, 20, 0.8]] },
-  heavy: { name: 'Тяжёлый дрон', hp: 750, acc: 88, eva: 70, hit: 46, speed: 2400, armor: 22, drops: [['efs_crystal', 3, 6, 0.5], ['cryptokey', 1, 1, 0.06], ['endcoin', 10, 20, 0.8]] },
+  cyclop: { name: 'Циклоп', hp: 600, acc: 70, eva: 55, hit: 38, speed: 2600, armor: 20, burnArmor: 5, drops: [['ardon_block', 1, 1, 0.4], ['core', 1, 1, 0.08], ['endcoin', 8, 16, 0.8], ['kecash', 1, 50, 0.5], ['keycard', 1, 1, 0.01]] },
+  predator: { name: 'Хищник', burn: true, dot: { dmg: 5, ms: 8000 }, hp: 520, acc: 84, eva: 72, hit: 42, speed: 2000, armor: 14, drops: [['anomaly', 1, 2, 0.4], ['board_proto', 1, 1, 0.04], ['endcoin', 8, 16, 0.8], ['kecash', 1, 43, 0.5], ['keycard', 1, 1, 0.01]] },
+  titanbot: { name: 'Взбесившийся Титан', hp: 900, acc: 78, eva: 50, hit: 50, speed: 3000, armor: 30, burnArmor: 7, drops: [['ardon_block', 1, 2, 0.5], ['core', 1, 1, 0.12], ['endcoin', 10, 20, 0.8], ['kecash', 1, 75, 0.5], ['keycard', 1, 1, 0.01]] },
+  heavy: { name: 'Тяжёлый дрон', burn: true, hp: 750, acc: 88, eva: 70, hit: 46, speed: 2400, armor: 22, drops: [['efs_crystal', 3, 6, 0.5], ['cryptokey', 1, 1, 0.06], ['endcoin', 10, 20, 0.8], ['kecash', 1, 62, 0.5], ['keycard', 1, 1, 0.01]] },
 
-  goliath: { name: 'Голиаф', boss: true, hp: 3000, acc: 90, eva: 60, hit: 60, speed: 3000, armor: 35, drops: [['endcoin', 80, 150, 1], ['ardon_block', 3, 6, 1], ['medal', 1, 1, 0.25], ['pet_titan', 1, 1, 0.05]] },
-  begemoth: { name: 'Бегемот', boss: true, hp: 4500, acc: 100, eva: 70, hit: 70, speed: 3200, armor: 45, drops: [['endcoin', 120, 200, 1], ['core', 1, 2, 1], ['cloak', 1, 1, 0.2], ['pet_knight', 1, 1, 0.05]] },
-  larry: { name: 'Злой Ларри', boss: true, hp: 6000, acc: 120, eva: 110, hit: 80, speed: 2200, armor: 30, drops: [['endcoin', 200, 350, 1], ['board_proto', 1, 2, 1], ['glassesnight', 1, 1, 0.2], ['pet_luma', 1, 1, 0.05]] }
+  // праздничный коридор
+  giftmimic: { name: 'Мимик-подарок', hp: 140, acc: 30, eva: 20, hit: 12, speed: 2400, armor: 4, drops: [['gift', 1, 1, 0.25], ['kecash', 2, 12, 0.6], ['snacks', 1, 3, 0.4]] },
+  xmascrab: { name: 'Ёлочный краб', hp: 190, acc: 32, eva: 22, hit: 15, speed: 2800, armor: 9, burnArmor: 2, drops: [['gift', 1, 1, 0.2], ['kazmie_plate', 1, 2, 0.4], ['kecash', 2, 15, 0.6]] },
+  wilduma: { name: 'Дикая Ума', hp: 110, acc: 40, eva: 40, hit: 13, speed: 1700, armor: 1, dot: { dmg: 2, ms: 6000 }, drops: [['gift', 1, 1, 0.2], ['grass', 3, 8, 0.5], ['kecash', 2, 10, 0.6]] },
+  wildcat: { name: 'Бродячий кетсоид', hp: 160, acc: 36, eva: 30, hit: 16, speed: 2200, armor: 3, drops: [['gift', 1, 1, 0.25], ['santa_hat', 1, 1, 0.01], ['kecash', 3, 14, 0.6]] },
+
+  goliath: { name: 'Голиаф', boss: true, hp: 3000, acc: 90, eva: 60, hit: 60, speed: 3000, armor: 35, drops: [['endcoin', 80, 150, 1], ['ardon_block', 3, 6, 1], ['medal', 1, 1, 0.25], ['pet_titan', 1, 1, 0.05], ['bosspart', 2, 4, 1], ['modchip', 1, 1, 0.3]] },
+  begemoth: { name: 'Бегемот', boss: true, hp: 4500, acc: 100, eva: 70, hit: 70, speed: 3200, armor: 45, burnArmor: 11, drops: [['endcoin', 120, 200, 1], ['core', 1, 2, 1], ['cloak', 1, 1, 0.2], ['pet_knight', 1, 1, 0.05], ['bosspart', 3, 5, 1], ['modchip', 1, 2, 0.4]] },
+  larry: { name: 'Злой Ларри', boss: true, burn: true, dot: { dmg: 8, ms: 10000 }, hp: 6000, acc: 120, eva: 110, hit: 80, speed: 2200, armor: 30, drops: [['endcoin', 200, 350, 1], ['board_proto', 1, 2, 1], ['glassesnight', 1, 1, 0.2], ['pet_luma', 1, 1, 0.05], ['bosspart', 4, 7, 1], ['modchip', 1, 3, 0.5]] }
 };
 
 export const IDLE_ZONES = [
   { id: 'tunnels', name: 'Технические тоннели', level: 1, desc: 'Сырые тоннели под станцией. Мелкая живность и мусор.', enemies: ['mouse', 'pica', 'slice', 'spider'] },
   { id: 'caves', name: 'Базальтовые пещеры', level: 12, desc: 'Пещеры у ардоновых жил. Сюда сбежали сломанные боты шахты.', enemies: ['tonk', 'flyer', 'minebot', 'crab'] },
   { id: 'factory', name: 'Заброшенный цех', level: 25, desc: 'Цех после сбоя ИИ. Дроны до сих пор охраняют периметр.', enemies: ['scout', 'combatbot', 'mushbot', 'assault'] },
+  { id: 'holiday', name: 'Праздничный коридор', level: 18, desc: 'Коридор с гирляндами, где подарки иногда кусаются. Из врагов падают подарки АнКо.', enemies: ['giftmimic', 'xmascrab', 'wilduma', 'wildcat'] },
   { id: 'proto', name: 'Сектор прототипов', level: 40, desc: 'Закрытый сектор НИО. Прототипы вышли из-под контроля.', enemies: ['cyclop', 'predator', 'titanbot', 'heavy'] }
 ];
 
@@ -398,72 +547,88 @@ export const IDLE_BOSSES = [
 ];
 
 // снабжение: покупается за КЕ (и материалы); speed — во сколько раз дольше длится цикл (0.85 = на 15% быстрее)
-// give — разовая покупка товаров (можно повторять)
+// give — разовая покупка товаров (можно повторять); requires — что нужно купить раньше; recipe — рецепт НИО (открывает работы)
 export const IDLE_UPGRADES = [
   { id: 'shovel', skill: 'mining', name: 'Лопата АнКо', level: 10, cost: 1500, items: { kazmie: 20 }, speed: 0.85 },
-  { id: 'omegatool', skill: 'mining', name: 'Омега-инструмент', level: 25, cost: 5000, items: { ardon: 15 }, speed: 0.85 },
-  { id: 'minebot', skill: 'mining', name: 'Шахтёрский бот', level: 45, cost: 20000, items: { efs_crystal: 20 }, speed: 0.8 },
+  { id: 'omegatool', skill: 'mining', requires: 'shovel', name: 'Омега-инструмент', level: 25, cost: 5000, items: { ardon: 15 }, speed: 0.85 },
+  { id: 'minebot', skill: 'mining', requires: 'omegatool', name: 'Шахтёрский бот', level: 45, cost: 20000, items: { efs_crystal: 20 }, speed: 0.8 },
 
   { id: 'molot', skill: 'smelting', name: 'Кузнечный молот', level: 10, cost: 1500, items: { rock: 50 }, speed: 0.85 },
-  { id: 'fabother', skill: 'smelting', name: 'Фабрикатор материалов', level: 25, cost: 5000, items: { board_other: 10 }, speed: 0.85 },
-  { id: 'crabbot', skill: 'smelting', name: 'Бот-краб', level: 45, cost: 20000, items: { ardon_block: 5 }, speed: 0.8 },
+  { id: 'fabother', skill: 'smelting', requires: 'molot', name: 'Фабрикатор материалов', level: 25, cost: 5000, items: { board_other: 10 }, speed: 0.85 },
+  { id: 'crabbot', skill: 'smelting', requires: 'fabother', name: 'Бот-краб', level: 45, cost: 20000, items: { ardon_block: 5 }, speed: 0.8 },
 
   { id: 'axe', skill: 'hydro', name: 'Топор АнКо', level: 10, cost: 1500, items: { kazmie: 10 }, speed: 0.85 },
-  { id: 'container', skill: 'hydro', name: 'Удобрения в контейнере', level: 25, cost: 5000, items: { ardonwater: 30 }, speed: 0.85 },
-  { id: 'mushbot', skill: 'hydro', name: 'Садовый дрон', level: 45, cost: 20000, items: { board_drill: 5 }, speed: 0.8 },
+  { id: 'container', skill: 'hydro', requires: 'axe', name: 'Удобрения в контейнере', level: 25, cost: 5000, items: { ardonwater: 30 }, speed: 0.85 },
+  { id: 'mushbot', skill: 'hydro', requires: 'container', name: 'Садовый дрон', level: 45, cost: 20000, items: { board_drill: 5 }, speed: 0.8 },
 
   { id: 'flippo', skill: 'kitchen', name: 'Зажигалка АнКо', level: 10, cost: 1500, items: { grass: 60 }, speed: 0.85 },
-  { id: 'boxline', skill: 'kitchen', name: 'Упаковочная линия', level: 25, cost: 5000, items: { kazmie_plate: 5 }, speed: 0.85 },
-  { id: 'flatpack', skill: 'kitchen', name: 'Плоскопак-кухня', level: 45, cost: 20000, items: { board_engine: 3 }, speed: 0.8 },
+  { id: 'boxline', skill: 'kitchen', requires: 'flippo', name: 'Упаковочная линия', level: 25, cost: 5000, items: { kazmie_plate: 5 }, speed: 0.85 },
+  { id: 'flatpack', skill: 'kitchen', requires: 'boxline', name: 'Плоскопак-кухня', level: 45, cost: 20000, items: { board_engine: 3 }, speed: 0.8 },
 
   { id: 'modstation', skill: 'science', name: 'Мод-станция', level: 10, cost: 1500, items: { kazmie: 20 }, speed: 0.85 },
-  { id: 'fabsuit', skill: 'science', name: 'Фабрикатор скафандров', level: 25, cost: 6000, items: { ardon_plate: 5 }, speed: 0.85 },
-  { id: 'telepad', skill: 'science', name: 'Телепад снабжения', level: 45, cost: 20000, items: { core: 2 }, speed: 0.8 },
+  { id: 'fabsuit', skill: 'science', requires: 'modstation', name: 'Фабрикатор скафандров', level: 25, cost: 6000, items: { ardon_plate: 5 }, speed: 0.85 },
+  { id: 'telepad', skill: 'science', requires: 'fabsuit', name: 'Телепад снабжения', level: 45, cost: 20000, items: { core: 2 }, speed: 0.8 },
 
   { id: 'weaponvend', skill: 'armory', name: 'Оружейный автомат', level: 10, cost: 1500, items: { kazmie: 20 }, speed: 0.85 },
-  { id: 'fabweapon', skill: 'armory', name: 'Оружейные кейсы', level: 25, cost: 6000, items: { ardon_plate: 5 }, speed: 0.85 },
-  { id: 'protopod', skill: 'armory', name: 'Капсула прототипов', level: 45, cost: 20000, items: { core: 2 }, speed: 0.8 },
+  { id: 'fabweapon', skill: 'armory', requires: 'weaponvend', name: 'Оружейные кейсы', level: 25, cost: 6000, items: { ardon_plate: 5 }, speed: 0.85 },
+  { id: 'protopod', skill: 'armory', requires: 'fabweapon', name: 'Капсула прототипов', level: 45, cost: 20000, items: { core: 2 }, speed: 0.8 },
 
   { id: 'server', skill: 'crypto', name: 'Сервер АнКо', level: 10, cost: 2500, items: { board_other: 10 }, speed: 0.85 },
-  { id: 'miner', skill: 'crypto', name: 'Майнер ЕндКоина', level: 30, cost: 10000, items: { board_crypto: 5 }, speed: 0.85 },
-  { id: 'uplink', skill: 'crypto', name: 'Аплинк АнКо', level: 50, cost: 40000, items: { core: 5 }, speed: 0.8 },
+  { id: 'miner', skill: 'crypto', requires: 'server', name: 'Майнер ЕндКоина', level: 30, cost: 10000, items: { board_crypto: 5 }, speed: 0.85 },
+  { id: 'uplink', skill: 'crypto', requires: 'miner', name: 'Аплинк АнКо', level: 50, cost: 40000, items: { core: 5 }, speed: 0.8 },
 
   // станция: без отдела
   { id: 'generator', skill: null, name: 'Генератор АнКо', level: 0, cost: 3000, items: {}, offline: 8 * 60 * 60 * 1000, desc: 'смена идёт без вас до 8 ч' },
-  { id: 'titan', skill: null, name: 'Титан-смотритель', level: 0, cost: 25000, items: { board_proto: 2 }, offline: 12 * 60 * 60 * 1000, desc: 'смена идёт без вас до 12 ч' },
+  { id: 'titan', skill: null, requires: 'generator', name: 'Титан-смотритель', level: 0, cost: 25000, items: { board_proto: 2 }, offline: 12 * 60 * 60 * 1000, desc: 'смена идёт без вас до 12 ч' },
   { id: 'closet', skill: null, name: 'Шкаф АнКо', level: 0, cost: 3000, items: {}, bank: 25, desc: '+25 мест на складе' },
-  { id: 'closetwall', skill: null, name: 'Стенной шкаф', level: 0, cost: 12000, items: { kazmie_plate: 10 }, bank: 25, desc: '+25 мест на складе' },
-  { id: 'cratebig', skill: null, name: 'Склад ящиков', level: 0, cost: 40000, items: { ardon_block: 5 }, bank: 50, desc: '+50 мест на складе' },
+  { id: 'closetwall', skill: null, requires: 'closet', name: 'Стенной шкаф', level: 0, cost: 12000, items: { kazmie_plate: 10 }, bank: 25, desc: '+25 мест на складе' },
+  { id: 'cratebig', skill: null, requires: 'closetwall', name: 'Склад ящиков', level: 0, cost: 40000, items: { ardon_block: 5 }, bank: 50, desc: '+50 мест на складе' },
 
   // особые правила отделов
   { id: 'tray1', skill: 'hydro', name: 'Гидропонный лоток', level: 20, cost: 4000, points: 50, items: { kazmie_plate: 5 }, trays: 1, desc: 'грядки дают урожай соседа слева' },
-  { id: 'tray2', skill: 'hydro', name: 'Второй лоток', level: 40, cost: 15000, points: 150, items: { ardon_plate: 5 }, trays: 1, desc: 'и соседа справа' },
+  { id: 'tray2', skill: 'hydro', requires: 'tray1', name: 'Второй лоток', level: 40, cost: 15000, points: 150, items: { ardon_plate: 5 }, trays: 1, desc: 'и соседа справа' },
   { id: 'oven1', skill: 'kitchen', name: 'Термокамера', level: 15, cost: 3000, points: 40, items: { kazmie: 20 }, ovens: 1, desc: 'печь: ×2 к первому рецепту' },
-  { id: 'oven2', skill: 'kitchen', name: 'Плазменная печь', level: 35, cost: 12000, points: 120, items: { ardon_plate: 4 }, ovens: 1, desc: 'вторая печь' },
-  { id: 'oven3', skill: 'kitchen', name: 'Кухонный ИИ', level: 55, cost: 35000, points: 300, items: { core: 2 }, ovens: 1, desc: 'третья печь' },
+  { id: 'oven2', skill: 'kitchen', requires: 'oven1', name: 'Плазменная печь', level: 35, cost: 12000, points: 120, items: { ardon_plate: 4 }, ovens: 1, desc: 'вторая печь' },
+  { id: 'oven3', skill: 'kitchen', requires: 'oven2', name: 'Кухонный ИИ', level: 55, cost: 35000, points: 300, items: { core: 2 }, ovens: 1, desc: 'третья печь' },
   { id: 'streak1', skill: 'smelting', name: 'Знамя смены', level: 20, cost: 4000, points: 50, items: { kazmie: 30 }, streak: 0.05, desc: 'серия ускоряет ещё на 5%' },
-  { id: 'streak2', skill: 'smelting', name: 'Верстак казми', level: 40, cost: 15000, points: 150, items: { kazmie_plate: 10 }, streak: 0.05, desc: 'и ещё на 5%' },
+  { id: 'streak2', skill: 'smelting', requires: 'streak1', name: 'Верстак казми', level: 40, cost: 15000, points: 150, items: { kazmie_plate: 10 }, streak: 0.05, desc: 'и ещё на 5%' },
+
+  { id: 'variety1', skill: 'armory', name: 'Каталог чертежей', level: 20, cost: 5000, points: 60, items: { board_other: 5 }, variety: 5, desc: 'разнообразие: учитываются 10 рецептов' },
+  { id: 'variety2', skill: 'armory', name: 'Архив оружейника', level: 40, cost: 18000, points: 180, items: { board_engine: 2 }, variety: 5, requires: 'variety1', desc: 'разнообразие: учитываются 15 рецептов' },
+  { id: 'premium1', skill: 'kitchen', name: 'Дегустатор', level: 20, cost: 5000, points: 60, items: { drink: 10 }, premium: 0.15, desc: '15% шанс «премиум»-блюда' },
+  { id: 'premium2', skill: 'kitchen', name: 'Шеф-ИИ', level: 45, cost: 20000, points: 200, items: { core: 1 }, premium: 0.15, requires: 'premium1', desc: 'ещё +15% к шансу «премиума»' },
 
   // скрытые отделы
   { id: 'unlock-contraband', skill: null, name: 'Ключи от подпольной мастерской', level: 0, cost: 10000, points: 150, items: {}, unlock: 'contraband', desc: 'открывает отдел «Контрабанда»' },
   { id: 'unlock-blackmarket', skill: null, name: 'Пароль чёрного рынка', level: 0, cost: 20000, points: 300, items: { cryptodisk: 3 }, unlock: 'blackmarket', desc: 'открывает отдел «Чёрный рынок»' },
+  { id: 'unlock-implants', skill: null, name: 'Лицензия Subea Implanters', level: 0, cost: 30000, items: {}, unlock: 'implants', desc: 'открывает отдел «Имплантология»' },
+  { id: 'unlock-memes', skill: null, name: 'Админка корпоративного чата', level: 0, cost: 250000, items: {}, unlock: 'memes', desc: 'открывает «Мем-отдел»' },
+
+  // рецепты НИО: покупаются за очки, открывают новые работы
+  { id: 'rc-anomaly', skill: 'research', recipe: true, name: 'Рецепт: аномальный реактор', level: 20, cost: 0, points: 200, items: {}, desc: 'Энергоблок: 90 ячеек из аномального ядра' },
+  { id: 'rc-modchip', skill: 'research', recipe: true, name: 'Рецепт: чипы модификации', level: 20, cost: 0, points: 200, items: {}, desc: 'Чёрный рынок: чипы для оружия мк2' },
+  { id: 'rc-ritual', skill: 'research', recipe: true, name: 'Рецепт: тёмные ритуалы', level: 25, cost: 0, points: 300, items: {}, desc: 'Контрабанда: компаньон отдела → тёмный компаньон' },
+  { id: 'rc-mk2', skill: 'research', recipe: true, name: 'Рецепт: оружие мк2', level: 30, cost: 0, points: 400, items: {}, desc: 'Оружейная: модификация лучшего оружия' },
+  { id: 'rc-implants', skill: 'research', recipe: true, name: 'Рецепт: импланты IV–VI', level: 35, cost: 0, points: 450, items: {}, desc: 'Имплантология: старшие классы' },
+  { id: 'rc-quantum', skill: 'research', recipe: true, name: 'Рецепт: квантовый прототип', level: 40, cost: 0, points: 600, items: {}, desc: 'Фабрикатор: 15 разных товаров → прототип за 900 КЕ' },
 
   // НИО и СБ
   { id: 'rdserver1', skill: null, name: 'Сервер НИО', level: 0, cost: 4000, items: { board_console: 5 }, rp: 250, desc: '+250 мест в банке очков НИО' },
-  { id: 'rdserver2', skill: null, name: 'Портал данных', level: 0, cost: 20000, items: { core: 2 }, rp: 500, desc: '+500 мест в банке очков НИО' },
+  { id: 'rdserver2', skill: null, requires: 'rdserver1', name: 'Портал данных', level: 0, cost: 20000, items: { core: 2 }, rp: 500, desc: '+500 мест в банке очков НИО' },
   { id: 'huntradio', skill: null, combat: true, name: 'Рация СБ', level: 0, cost: 6000, items: {}, huntRolls: 1, desc: '+1 замена контракта СБ' },
 
   // хроно
   { id: 'chrono1', skill: null, name: 'Хроно-аккумулятор', level: 0, cost: 5000, points: 50, items: {}, chrono: 12 * 60 * 60 * 1000, desc: 'хроно-банк +12 ч' },
-  { id: 'chrono2', skill: null, name: 'Хроно-ядро', level: 0, cost: 20000, points: 200, items: { core: 2 }, chrono: 24 * 60 * 60 * 1000, desc: 'хроно-банк +24 ч' },
+  { id: 'chrono2', skill: null, requires: 'chrono1', name: 'Хроно-ядро', level: 0, cost: 20000, points: 200, items: { core: 2 }, chrono: 24 * 60 * 60 * 1000, desc: 'хроно-банк +24 ч' },
   { id: 'speed75', skill: null, name: 'Разгон ×7,5', level: 0, cost: 8000, points: 100, items: {}, unlockSpeed: 7.5, desc: 'хроно-ускорение ×7,5' },
-  { id: 'speed10', skill: null, name: 'Разгон ×10', level: 0, cost: 25000, points: 300, items: { board_proto: 1 }, unlockSpeed: 10, desc: 'хроно-ускорение ×10' },
+  { id: 'speed10', skill: null, requires: 'speed75', name: 'Разгон ×10', level: 0, cost: 25000, points: 300, items: { board_proto: 1 }, unlockSpeed: 10, desc: 'хроно-ускорение ×10' },
 
   // бой
   { id: 'autoeat', skill: null, combat: true, name: 'Автодоктор', level: 0, cost: 2000, items: {}, desc: 'сам лечит из слота «еда», когда ОЗ меньше половины' },
   { id: 'foodsave', skill: null, combat: true, name: 'Экономный паёк', level: 0, cost: 6000, items: { ration: 10 }, desc: '20% шанс не потратить аптечку или еду' },
   { id: 'satchel', skill: null, combat: true, name: 'Сумка добычи', level: 0, cost: 2500, items: {}, loot: 8, desc: '+8 мест в мешке добычи' },
-  { id: 'bigsatchel', skill: null, combat: true, name: 'Большая сумка', level: 0, cost: 10000, items: { kazmie_plate: 5 }, loot: 16, desc: '+16 мест в мешке добычи' },
+  { id: 'bigsatchel', skill: null, combat: true, requires: 'satchel', name: 'Большая сумка', level: 0, cost: 10000, items: { kazmie_plate: 5 }, loot: 16, desc: '+16 мест в мешке добычи' },
+  { id: 'ammosaver', skill: null, combat: true, name: 'Экономный магазин', level: 0, cost: 7000, items: { kazmie_plate: 5 }, ammoSaver: true, desc: 'каждый 5-й выстрел — без патрона' },
   { id: 'trainer', skill: null, combat: true, name: 'Статуя Рипси', level: 0, cost: 8000, items: {}, combatXp: 0.15, desc: '+15% боевого опыта' },
 
   // расходники за КЕ (можно покупать сколько угодно)
@@ -472,8 +637,16 @@ export const IDLE_UPGRADES = [
   { id: 'buy-knife', skill: null, give: { knife: 1 }, name: 'Нож АнКо', level: 0, cost: 120, items: {} },
   { id: 'buy-keycard', skill: null, give: { keycard: 1 }, name: 'Ключ-карта сектора', level: 0, cost: 2500, items: {} },
   { id: 'buy-stims', skill: null, give: { stim_mining: 3 }, name: 'Стабилизаторы ×3 (за очки НИО)', level: 0, cost: 0, points: 60, items: {} },
+  { id: 'buy-crate-supply', skill: null, give: { crate_supply: 1 }, name: 'Ящик снабжения', level: 0, cost: 1000, items: {} },
+  { id: 'buy-crate-weapon', skill: null, give: { crate_weapon: 1 }, name: 'Оружейный ящик', level: 0, cost: 2500, items: {} },
+  { id: 'buy-crate-boss', skill: null, give: { crate_boss: 1 }, name: 'Трофейный ящик (за обломки боссов)', level: 0, cost: 0, items: { bosspart: 10 } },
   { id: 'call-goliath', skill: null, fight: 'goliath', name: 'Сигнал Голиафу', level: 0, cost: 6000, items: {}, desc: 'сразу начинает бой с Голиафом, без ключ-карты' }
 ];
+
+// плащи мастера продаются тем, у кого отдел на 99-м уровне
+for (const skill of IDLE_SKILLS) {
+  IDLE_UPGRADES.push({ id: `buy-cape-${skill.id}`, skill: skill.id, give: { [`cape_${skill.id}`]: 1 }, name: `Плащ мастера: ${skill.name}`, level: 99, cost: 250000, items: {} });
+}
 
 export const IDLE_SKILL = Object.fromEntries(IDLE_SKILLS.map((skill) => [skill.id, skill]));
 export const IDLE_ACTION = Object.fromEntries(IDLE_ACTIONS.map((action) => [action.id, action]));
@@ -481,7 +654,61 @@ export const IDLE_UPGRADE = Object.fromEntries(IDLE_UPGRADES.map((upgrade) => [u
 export const IDLE_ZONE = Object.fromEntries(IDLE_ZONES.map((zone) => [zone.id, zone]));
 export const IDLE_BOSS = Object.fromEntries(IDLE_BOSSES.map((boss) => [boss.id, boss]));
 export const IDLE_ALL_SKILLS = [...IDLE_SKILLS, ...IDLE_COMBAT, ...IDLE_EXTRA].map((skill) => skill.id);
-export const IDLE_FOCUS = ['accuracy', 'power', 'evasion'];
+export const IDLE_FOCUS = ['accuracy', 'power', 'evasion', 'command'];
+
+/*
+ * Лавка облигаций: облигации даёт реструктуризация (вместе с акциями) и вехи реестра.
+ * repeat — можно покупать снова; cash — КЕ на баланс (выплачивает сервер); skill — нужен выбор отдела.
+ */
+export const IDLE_BONDS = [
+  { id: 'bond-cash', name: 'Дивиденды', cost: 1, repeat: true, cash: 10000, desc: '10 000 КЕ на баланс' },
+  { id: 'bond-time', name: 'Хроно-купон', cost: 1, repeat: true, desc: '+2 ч в хроно-банк' },
+  { id: 'bond-rp', name: 'Грант НИО', cost: 2, repeat: true, desc: '+200 очков НИО' },
+  { id: 'bond-xp', name: 'Ускоренный курс', cost: 1, repeat: true, skill: true, desc: 'отдел получает опыт до следующего уровня, кратного 5 (до 50-го)' },
+  { id: 'bond-roll', name: 'Связи в СБ', cost: 3, desc: '+1 замена контракта СБ навсегда' },
+  { id: 'bond-exchange', name: 'Биржа времени', cost: 3, desc: 'можно продавать хроно-время: 1 ч за 2 500 КЕ' },
+  { id: 'bond-sell-hour', name: 'Продать 1 ч хроно', cost: 0, repeat: true, cash: 2500, requires: 'bond-exchange', desc: '−1 ч из хроно-банка, +2 500 КЕ' },
+  { id: 'bond-hidden', name: 'Кадровый перевод', cost: 5, repeat: true, desc: 'открывает случайный закрытый отдел' }
+];
+export const IDLE_BOND = Object.fromEntries(IDLE_BONDS.map((bond) => [bond.id, bond]));
+const IDLE_HOUR = 60 * 60 * 1000;
+
+// вехи реестра: за каждую новую — облигация и акция при реструктуризации
+export const IDLE_MILESTONES = {
+  items: [20, 35, 50, 65, 75, 85, 92, 97, 100],
+  enemies: [60, 80, 100],
+  levels: [25, 45, 60, 70, 80, 90, 95, 97, 99, 100]
+};
+
+// магазин сырья: цена — вдвое выше продажной, скидка за объём
+export const IDLE_SUPPLY = ['rock', 'kazmie_ore', 'ardon_ore', 'grass', 'mushroom', 'ballflower', 'energy'];
+export const IDLE_SUPPLY_DISCOUNTS = [
+  [5000, 0.2],
+  [1000, 0.1],
+  [100, 0.05]
+];
+
+// что нового: окно показывается один раз на каждую запись
+export const IDLE_CHANGELOG = [
+  { v: 1, title: 'Бой', items: ['Зоны, враги и боссы', 'Снаряжение и боец в надетом', 'Оружейная'] },
+  { v: 2, title: 'Отделы и хроно', items: ['Стимуляторы и инструменты', 'Особые правила отделов', 'НИО, контракты СБ, хроно-банк, реестр и реструктуризация'] },
+  {
+    v: 3,
+    title: 'Энергия, ящики и облигации',
+    items: [
+      'Энергоблок: ячейки нужны Фабрикатору, Оружейной, майнингу и сделкам',
+      'Рецепты НИО открывают новые работы',
+      'Облигации, лавка облигаций и вехи реестра',
+      'Ящики, магазин сырья, компаньоны стопкой и навык «Командование»',
+      'Ожоги и яд, удача и регенерация, деньги и подарки в добыче, праздничный коридор',
+      'Имплантология, Мем-отдел, премиум-блюда, оружие мк2, тёмные ритуалы, плащи мастера',
+      'Новые настройки и окна: шансы добычи, цепочка покупок'
+    ]
+  }
+];
+export const IDLE_LOG = IDLE_CHANGELOG[IDLE_CHANGELOG.length - 1].v;
+export const IDLE_OPTIONS = ['autoeat', 'virtual', 'bankStop', 'ammoStop', 'hideLocked', 'fullNumbers', 'xpLeft'];
+const IDLE_OPTION_DEFAULTS = { autoeat: true, virtual: false, bankStop: true, ammoStop: true, hideLocked: false, fullNumbers: false, xpLeft: false };
 const IDLE_CHRONO_ONLINE_MS = 5 * 60 * 1000; // ускорение тратится только пока консоль открыта (между запросами не дольше 5 мин)
 
 /** Покупку можно повторять (расходники и вызов босса). */
@@ -580,7 +807,11 @@ export function idleNewState(now, seed = 1) {
     resets: 0,
     seen: { items: {}, enemies: {} },
     time: {},
-    opt: { autoeat: true, virtual: false }
+    opt: { ...IDLE_OPTION_DEFAULTS },
+    bonds: 0,
+    bondUps: [],
+    milestones: {},
+    log: 0
   };
 }
 
@@ -642,6 +873,10 @@ export function idleCleanState(raw, now, seed = 1) {
       respawn: idleNum(fight.respawn, g),
       eatReady: idleNum(fight.eatReady),
       reg: idleNum(fight.reg, g),
+      shots: idleCount(fight.shots),
+      dotUntil: idleNum(fight.dotUntil),
+      dotDmg: idleCount(fight.dotDmg),
+      dotNext: idleNum(fight.dotNext),
       t: Math.min(g, fight.t)
     };
     state.act = null; // одно занятие за раз
@@ -659,7 +894,10 @@ export function idleCleanState(raw, now, seed = 1) {
   state.focus = IDLE_FOCUS.includes(raw.focus) ? raw.focus : 'accuracy';
   state.deaths = idleCount(raw.deaths);
   const death = raw.lastDeath;
-  if (death && (death.item === null || IDLE_ITEMS[death.item])) state.lastDeath = { item: death.item, enemy: IDLE_ENEMIES[death.enemy] ? death.enemy : null, t: idleNum(death.t) };
+  if (death && (death.item === null || IDLE_ITEMS[death.item])) {
+    state.lastDeath = { item: death.item, enemy: IDLE_ENEMIES[death.enemy] ? death.enemy : null, t: idleNum(death.t) };
+    if (IDLE_ACTION[death.action]) state.lastDeath.action = death.action;
+  }
   state.dust = Math.max(0, Math.min(1, idleNum(raw.dust)));
   state.earned = idleCount(raw.earned);
   state.seed = Number.isFinite(raw.seed) ? raw.seed >>> 0 : seed >>> 0;
@@ -671,7 +909,12 @@ export function idleCleanState(raw, now, seed = 1) {
   state.speed = idleSpeeds(state).includes(raw.speed) ? raw.speed : 1;
   state.shares = idleCount(raw.shares);
   state.resets = idleCount(raw.resets);
-  state.opt = { autoeat: raw.opt?.autoeat !== false, virtual: raw.opt?.virtual === true };
+  state.opt = Object.fromEntries(IDLE_OPTIONS.map((key) => [key, typeof raw.opt?.[key] === 'boolean' ? raw.opt[key] : IDLE_OPTION_DEFAULTS[key]]));
+  state.bonds = idleCount(raw.bonds);
+  if (Array.isArray(raw.bondUps)) state.bondUps = raw.bondUps.filter((id, index) => IDLE_BOND[id] && !IDLE_BOND[id].repeat && raw.bondUps.indexOf(id) === index);
+  for (const [kind, list] of Object.entries(IDLE_MILESTONES)) for (const mark of list) if (raw.milestones?.[`${kind}${mark}`]) state.milestones[`${kind}${mark}`] = 1;
+  state.log = idleCount(raw.log);
+  state.huntRolls = Math.min(idleHuntRollsMax(state), raw.huntRolls === undefined ? IDLE_HUNT_ROLLS : idleCount(raw.huntRolls));
   state.hp = Math.min(state.hp, idleStats(state).maxHp);
   return state;
 }
@@ -690,7 +933,7 @@ export const idleBankUsed = (state) => Object.keys(state.items).length;
 export const idleBankHasRoom = (state, id) => (state.items[id] ?? 0) > 0 || idleBankUsed(state) < idleBankSize(state);
 export const idleRpMax = (state) => IDLE_RP_BASE + idleSumUp(state, 'rp');
 export const idleChronoMax = (state) => IDLE_CHRONO_BASE + idleSumUp(state, 'chrono');
-export const idleHuntRollsMax = (state) => IDLE_HUNT_ROLLS + idleSumUp(state, 'huntRolls');
+export const idleHuntRollsMax = (state) => IDLE_HUNT_ROLLS + idleSumUp(state, 'huntRolls') + (state.bondUps?.includes('bond-roll') ? 1 : 0);
 export const idleSpeeds = (state) => IDLE_SPEEDS.filter((speed) => speed <= 5 || state.up.some((id) => (IDLE_UPGRADE[id]?.unlockSpeed ?? 0) >= speed));
 /** Бонус привилегированных акций: +2% к скорости и опыту за каждую. */
 export const idleShareBoost = (state) => 1 + 0.02 * state.shares;
@@ -705,6 +948,17 @@ function idleAddItem(state, id, n) {
   state.items[id] = (state.items[id] ?? 0) + n;
   if (state.items[id] <= 0) delete state.items[id];
   else state.seen.items[id] = 1;
+}
+
+const firstKey = (object) => Object.keys(object)[0];
+
+/** Опасная работа отнимает опыт (не ниже нуля). */
+function idleLoseXp(state, skill, amount, report) {
+  const lost = Math.min(state.xp[skill] ?? 0, Math.round(amount));
+  if (lost <= 0) return;
+  state.xp[skill] -= lost;
+  if (!state.xp[skill]) delete state.xp[skill];
+  report.xp[skill] = (report.xp[skill] ?? 0) - lost;
 }
 
 /** Начислить опыт (с бонусом акций) и записать в отчёт; возвращает, вырос ли уровень. */
@@ -736,9 +990,21 @@ export function idleActionTime(state, action) {
   factor *= 1 - 0.01 * idleMasteryOf(state.mastery[action.id]);
   factor *= idleToolOf(state, action.skill)?.time ?? 1;
   factor *= 1 - idleStreakBonus(state, action);
+  factor *= 1 - idleVarietyBonus(state, action);
+  if (IDLE_ITEMS[state.eq.neck?.id]?.cape === action.skill) factor *= 0.9;
   factor /= idleShareBoost(state);
   return Math.max(500, Math.round(action.time * factor));
 }
+
+/** Разнообразие оружейной: +2% скорости за каждый освоенный рецепт (сколько учитывается — растёт со снабжением). */
+export function idleVarietyBonus(state, action) {
+  if (action.skill !== 'armory') return 0;
+  const known = idleSkillActions('armory').filter((entry) => state.mastery[entry.id] > 0).length;
+  return 0.02 * Math.min(known, 5 + idleSumUp(state, 'variety'));
+}
+
+/** Шанс «премиум»-блюда пищеблока. */
+export const idlePremiumChance = (state, action) => (action.premium ? idleSumUp(state, 'premium') : 0);
 
 /** Множитель печей пищеблока для рецепта (×2 за каждую печь, начиная с младших рецептов). */
 export function idleOvenMultiplier(state, action) {
@@ -780,9 +1046,10 @@ export function idleAffordable(state, action) {
 /** Почему действие нельзя начать или продолжить: null — можно. */
 export function idleCannotStart(state, action) {
   if (!idleUnlocked(state, action.skill)) return 'locked';
+  if (action.recipe && !state.up.includes(action.recipe)) return 'recipe';
   if (idleSkillLevel(state, action.skill) < action.level && !idleStimOf(state, action.skill)?.anyLevel) return 'level';
   if (idleAffordable(state, action) < 1) return 'materials';
-  if (Object.keys(action.out).some((id) => !idleBankHasRoom(state, id))) return 'bank';
+  if (state.opt.bankStop !== false && Object.keys(action.out).some((id) => !idleBankHasRoom(state, id))) return 'bank';
   if (action.blood && state.hp <= idleBloodCost(state, action)) return 'hurt';
   if (action.risk && !idleStimOf(state, action.skill)?.noRisk && state.hp <= action.risk.dmg * (idleToolOf(state, action.skill)?.riskDmg ?? 1)) return 'hurt';
   return null;
@@ -790,6 +1057,7 @@ export function idleCannotStart(state, action) {
 
 /** Начать работу (останавливает бой). Серия плавильни сбрасывается, если работа другая. */
 export function idleStartAction(state, action) {
+  if (state.fight?.boss) return 'boss'; // из боя с боссом не уйти
   const why = idleCannotStart(state, action);
   if (why && why !== 'hurt') return why; // раненый боец начнёт, когда отлежится
   if (state.act?.id === action.id) return null;
@@ -867,19 +1135,30 @@ export function idleStats(state) {
   const lv = (id) => idleSkillLevel(state, id);
   const worn = IDLE_SLOTS.map((slot) => IDLE_ITEMS[state.eq[slot.id]?.id]).filter(Boolean);
   const sum = (field) => worn.reduce((total, item) => total + (item[field] ?? 0), 0);
-  const weapon = IDLE_ITEMS[state.eq.weapon?.id] ?? IDLE_FISTS;
+  let weapon = IDLE_ITEMS[state.eq.weapon?.id] ?? IDLE_FISTS;
+  // без патронов и с выключенной остановкой боя боец дерётся кулаками
+  if (weapon.ranged && weapon.ammo !== 'energy' && IDLE_ITEMS[state.eq.ammo?.id]?.kind !== weapon.ammo && state.opt?.ammoStop === false) weapon = IDLE_FISTS;
   const ranged = Boolean(weapon.ranged);
   const pet = idlePetOf(state);
   const power = ranged ? lv('ranged') : lv('power');
+  const armor = sum('armor') + (pet?.armor ?? 0);
+  const maxHit = Math.max(1, Math.round(weapon.dmg * (1 + 0.04 * power) * (1 + (pet?.dmg ?? 0)) * (1 + 0.005 * lv('command'))));
+  const luck = Math.min(90, 5 + sum('luck'));
   return {
     weapon,
     ranged,
+    burn: Boolean(weapon.burn),
     ammo: weapon.ammo ?? null,
     speed: weapon.speed,
     acc: 10 + 3 * lv('accuracy') + sum('acc'),
-    maxHit: Math.max(1, Math.round(weapon.dmg * (1 + 0.04 * power) * (1 + (pet?.dmg ?? 0)))),
+    maxHit,
+    minHit: Math.max(1, Math.round((maxHit * luck) / 100)),
+    luck,
+    regen: 1 + sum('regen'),
     eva: 10 + 3 * lv('evasion') + sum('eva'),
-    armor: sum('armor') + (pet?.armor ?? 0),
+    armor,
+    burnArmor: Math.round(armor / 2) + sum('burnArmor'),
+    flee: Math.max(0.002, IDLE_PET_FLEE - 0.0004 * lv('command')),
     maxHp: 100 + 4 * lv('evasion') + sum('hp')
   };
 }
@@ -891,6 +1170,25 @@ export function idleHitChance(acc, eva) {
 
 /** Урон после брони: каждые 60 брони вдвое снижают удар. */
 export const idleArmorCut = (damage, armor) => Math.max(1, Math.round((damage * 60) / (60 + armor)));
+
+/** Броня врага против оружия бойца: ожоги проходят через половину брони, если не указано иное. */
+export const idleEnemyArmor = (enemy, burn) => (burn ? (enemy.burnArmor ?? Math.round(enemy.armor / 2)) : enemy.armor);
+
+/** Сила врага: по ней подбираются контракты СБ и считается награда. */
+export function idleRobustness(enemy) {
+  return Math.round(enemy.acc / 3 + enemy.eva / 3 + (enemy.hit * 1000) / enemy.speed + enemy.hp / 35 + enemy.armor / 2);
+}
+
+/** Боевой уровень: среднее меткости, лучшего из силы и стрельбы, и защиты. */
+export function idleCombatLevel(state) {
+  const lv = (id) => idleSkillLevel(state, id);
+  return Math.round((lv('accuracy') + Math.max(lv('power'), lv('ranged')) + lv('evasion')) / 3);
+}
+
+/** Сила бойца в тех же единицах, что у врагов: по боевому уровню и броне (зоны рассчитаны примерно так же). */
+export function idleFighterRobustness(state) {
+  return Math.round(3 + 2.2 * idleCombatLevel(state) + idleStats(state).armor / 2);
+}
 
 /** Можно ли надеть: null — можно. */
 export function idleCannotEquip(state, id) {
@@ -979,6 +1277,7 @@ export function idleCannotFight(state, target, free = false) {
 }
 
 export function idleStartFight(state, target, free = false) {
+  if (state.fight?.boss) return 'boss';
   const why = idleCannotFight(state, target, free);
   if (why) return why;
   const now = state.g;
@@ -986,18 +1285,20 @@ export function idleStartFight(state, target, free = false) {
   const boss = IDLE_BOSS[target];
   if (boss && !free) for (const [id, need] of Object.entries(boss.key)) idleAddItem(state, id, -need);
   state.act = null;
-  state.fight = { zone: boss ? null : target, boss: boss ? target : null, enemy: null, ehp: 0, pNext: now, eNext: now, respawn: now + 500, eatReady: 0, reg: now, t: now };
+  state.fight = { zone: boss ? null : target, boss: boss ? target : null, enemy: null, ehp: 0, pNext: now, eNext: now, respawn: now + 500, eatReady: 0, reg: now, shots: 0, dotUntil: 0, dotDmg: 0, dotNext: 0, t: now };
   state.hpT = now;
   return null;
 }
 
-/** Остановить работу или бой. */
+/** Остановить работу или бой (из боя с боссом не уйти — только победить или погибнуть). */
 export function idleStop(state) {
+  if (state.fight?.boss) return 'boss';
   if (state.fight) {
     state.fight = null;
     state.hpT = state.g;
   }
   state.act = null;
+  return null;
 }
 
 function idlePickEnemy(state) {
@@ -1020,7 +1321,7 @@ function idleAddLoot(state, id, n, report) {
 /** Смерть: теряется одна случайная надетая вещь (сначала — не стопки, компаньон не теряется), бой кончается. */
 function idleDie(state, at, enemy, report) {
   const pieces = IDLE_SLOTS.filter((slot) => state.eq[slot.id] && !slot.stack && slot.id !== 'pet').map((slot) => slot.id);
-  const stacks = IDLE_SLOTS.filter((slot) => state.eq[slot.id] && slot.stack).map((slot) => slot.id);
+  const stacks = IDLE_SLOTS.filter((slot) => state.eq[slot.id] && slot.stack && slot.id !== 'pet').map((slot) => slot.id);
   const pool = pieces.length ? pieces : stacks;
   let lost = null;
   if (pool.length) {
@@ -1031,7 +1332,8 @@ function idleDie(state, at, enemy, report) {
   state.deaths += 1;
   state.lastDeath = { item: lost, enemy, t: at };
   state.fight = null;
-  state.hp = idleStats(state).maxHp;
+  state.act = null;
+  state.hp = Math.max(1, Math.floor(idleStats(state).maxHp / 2)); // очнулся в медотсеке с половиной здоровья
   state.hpT = at;
   report.died = { item: lost, enemy };
   report.stopped = 'death';
@@ -1039,18 +1341,25 @@ function idleDie(state, at, enemy, report) {
 
 /* ---------- контракты СБ ---------- */
 
-/** Новый контракт: враг из зоны по уровню охоты, 10 + уровень/2 убийств. */
+/**
+ * Новый контракт: враг по силе бойца (не сильнее его в полтора раза, из пяти самых близких),
+ * 10 + случайно до половины уровня охоты убийств.
+ */
 function idleNewHunt(state) {
   const level = idleSkillLevel(state, 'hunting');
-  const zones = IDLE_ZONES.slice(0, Math.min(IDLE_ZONES.length, 1 + Math.floor(level / 12)));
-  const pool = zones.flatMap((zone) => zone.enemies);
-  return { enemy: pool[Math.floor(idleRandom(state) * pool.length)], need: 10 + Math.floor(level / 2), done: 0 };
+  const mine = Math.max(1, idleFighterRobustness(state));
+  const pool = Object.keys(IDLE_ENEMIES)
+    .filter((id) => !IDLE_ENEMIES[id].boss && idleRobustness(IDLE_ENEMIES[id]) <= mine * 1.5)
+    .sort((a, b) => Math.abs(idleRobustness(IDLE_ENEMIES[a]) - mine) - Math.abs(idleRobustness(IDLE_ENEMIES[b]) - mine))
+    .slice(0, 5);
+  if (!pool.length) pool.push('mouse');
+  return { enemy: pool[Math.floor(idleRandom(state) * pool.length)], need: 10 + idleRoll(state, 0, Math.floor(level / 2)), done: 0 };
 }
 
-/** Награда за контракт: опыт охоты и ЕндКоины. */
+/** Награда за контракт: опыт охоты по силе врага и ЕндКоины. */
 export function idleHuntReward(hunt) {
   const enemy = IDLE_ENEMIES[hunt.enemy];
-  return { xp: Math.round(hunt.need * (enemy.hp * 0.3 + 20)), coins: hunt.need };
+  return { xp: Math.round(Math.max(3, idleRobustness(enemy)) * hunt.need * 6), coins: hunt.need };
 }
 
 function idleHuntKill(state, enemy, report) {
@@ -1125,13 +1434,14 @@ export function idleRerollBounty(state) {
 
 /* ---------- расчёт времени ---------- */
 
-/** Бой от fight.t до `end` (игровые часы): удары по очереди, добыча, опыт, еда, смерть. */
+/** Бой от fight.t до `end` (игровые часы): удары по очереди, яд, добыча, опыт, еда, побег компаньонов, смерть. */
 function idleSettleFight(state, end, report) {
   const fight = state.fight;
   const start = fight.t;
   let stats = idleStats(state);
   const xpBoost = 1 + idleSumUp(state, 'combatXp');
   const autoEat = state.up.includes('autoeat') && state.opt.autoeat;
+  const ammoSaver = state.up.includes('ammosaver');
   let events = 0;
   let stopAt = end;
   while (state.fight && events < IDLE_MAX_EVENTS) {
@@ -1145,30 +1455,50 @@ function idleSettleFight(state, end, report) {
       fight.eNext = fight.respawn + IDLE_ENEMIES[fight.enemy].speed;
     }
     const enemy = IDLE_ENEMIES[fight.enemy];
-    const at = Math.min(fight.pNext, fight.eNext);
+    const dotAt = fight.dotUntil > fight.dotNext ? fight.dotNext : Infinity;
+    const at = Math.min(fight.pNext, fight.eNext, dotAt);
     if (at > end) break;
     stopAt = at;
     if (at - fight.reg >= IDLE_FIGHT_REGEN_MS) {
       const ticks = Math.floor((at - fight.reg) / IDLE_FIGHT_REGEN_MS);
-      state.hp = Math.min(stats.maxHp, state.hp + ticks);
+      state.hp = Math.min(stats.maxHp, state.hp + ticks * stats.regen);
       fight.reg += ticks * IDLE_FIGHT_REGEN_MS;
+    }
+    if (at === dotAt) {
+      // яд или горение
+      fight.dotNext += IDLE_DOT_TICK_MS;
+      state.hp -= fight.dotDmg;
+      report.dot = (report.dot ?? 0) + fight.dotDmg;
+      if (state.hp <= 0) {
+        idleDie(state, at, fight.enemy, report);
+        break;
+      }
+      continue;
     }
     if (fight.pNext <= fight.eNext) {
       // ход бойца
       if (stats.ranged && stats.ammo !== 'energy') {
         const ammo = state.eq.ammo;
         if (!ammo || IDLE_ITEMS[ammo.id].kind !== stats.ammo) {
+          if (state.opt.ammoStop === false) {
+            stats = idleStats(state); // патроны кончились — дальше кулаками
+            fight.pNext = at + stats.speed;
+            continue;
+          }
           state.fight = null;
           state.hpT = at;
           report.stopped = 'ammo';
           break;
         }
-        ammo.n -= 1;
-        if (ammo.n <= 0) delete state.eq.ammo;
+        fight.shots += 1;
+        if (!(ammoSaver && fight.shots % 5 === 0)) {
+          ammo.n -= 1;
+          if (ammo.n <= 0) delete state.eq.ammo;
+        }
       }
       fight.pNext += stats.speed;
       if (idleRandom(state) < idleHitChance(stats.acc, enemy.eva)) {
-        const damage = Math.min(fight.ehp, idleArmorCut(idleRoll(state, 1, stats.maxHit), enemy.armor));
+        const damage = Math.min(fight.ehp, idleArmorCut(idleRoll(state, Math.min(stats.minHit, stats.maxHit), stats.maxHit), idleEnemyArmor(enemy, stats.burn)));
         fight.ehp -= damage;
         const skill = state.focus === 'power' && stats.ranged ? 'ranged' : state.focus;
         if (idleGainXp(state, skill, damage * 1.2 * xpBoost, report)) stats = idleStats(state); // новый уровень — сразу в силе
@@ -1177,6 +1507,7 @@ function idleSettleFight(state, end, report) {
           report.kills[fight.enemy] = (report.kills[fight.enemy] ?? 0) + 1;
           for (const [id, from, to, chance] of enemy.drops) if (idleRandom(state) < chance) idleAddLoot(state, id, idleRoll(state, from, to), report);
           idleHuntKill(state, fight.enemy, report);
+          fight.dotUntil = 0;
           if (enemy.boss) {
             state.fight = null;
             state.hpT = at;
@@ -1191,10 +1522,23 @@ function idleSettleFight(state, end, report) {
       // ход врага
       fight.eNext += enemy.speed;
       if (idleRandom(state) < idleHitChance(enemy.acc, stats.eva)) {
-        state.hp -= idleArmorCut(idleRoll(state, 1, enemy.hit), stats.armor);
+        state.hp -= idleArmorCut(idleRoll(state, 1, enemy.hit), enemy.burn ? stats.burnArmor : stats.armor);
+        if (enemy.dot) {
+          if (fight.dotUntil <= at) fight.dotNext = at + IDLE_DOT_TICK_MS;
+          fight.dotUntil = at + enemy.dot.ms;
+          fight.dotDmg = enemy.dot.dmg;
+        }
         if (state.hp <= 0) {
           idleDie(state, at, fight.enemy, report);
           break;
+        }
+        // раненый боец: компаньоны могут сбежать
+        const pets = state.eq.pet;
+        if (pets && idleRandom(state) < stats.flee) {
+          pets.n -= 1;
+          report.fled = (report.fled ?? 0) + 1;
+          if (pets.n <= 0) delete state.eq.pet;
+          stats = idleStats(state);
         }
       }
       if (autoEat && state.eq.food && state.hp <= stats.maxHp / 2 && at >= fight.eatReady) {
@@ -1256,16 +1600,37 @@ function idleSettleAction(state, end, report) {
       state.hp = Math.max(1, state.hp - cost);
       report.hurt = (report.hurt ?? 0) + cost;
     }
+    if (action.fatal && idleRandom(state) < action.fatal) {
+      // разгон не удался: боец гибнет, отдел встаёт
+      idleDie(state, at, null, report);
+      report.died.action = action.id;
+      state.lastDeath.action = action.id;
+      report.stopped = 'death';
+      state.time[action.skill] = (state.time[action.skill] ?? 0) + time;
+      break;
+    }
     let xp = action.xp;
     if (!failed) {
       const double = (stim?.double ?? 0) + (tool?.double ?? 0);
       const mult = double > 0 && idleRandom(state) < double ? 2 : 1;
       const gain = (id, n) => {
-        if (!idleBankHasRoom(state, id)) return;
+        if (!idleBankHasRoom(state, id)) {
+          report.wasted = (report.wasted ?? 0) + n; // склад полон, а остановка выключена
+          return;
+        }
         idleAddItem(state, id, n);
         report.items[id] = (report.items[id] ?? 0) + n;
       };
-      for (const [id, n] of Object.entries(idleOutputs(state, action))) gain(id, n * mult);
+      const premium = idlePremiumChance(state, action) > 0 && idleRandom(state) < idlePremiumChance(state, action);
+      const twin = action.tierUp && idleRandom(state) < 0.2 ? 2 : 1;
+      const upgraded = action.tierUp && idleRandom(state) < 0.05;
+      for (const [id, n] of Object.entries(idleOutputs(state, action))) {
+        if (premium && id === firstKey(action.out)) gain(action.premium, n * mult);
+        else if (upgraded && id === firstKey(action.out)) gain(action.tierUp, n * mult);
+        else gain(id, n * mult * twin);
+      }
+      if (premium) report.premium = (report.premium ?? 0) + 1;
+      if (upgraded) report.tierUp = (report.tierUp ?? 0) + 1;
       for (const other of idleTrayNeighbours(state, action)) xp += other.xp;
       if (stim?.next && idleRandom(state) < stim.next) {
         const next = list[list.indexOf(action) + 1];
@@ -1282,7 +1647,8 @@ function idleSettleAction(state, end, report) {
     } else {
       xp = Math.round(xp / 2);
     }
-    idleGainXp(state, action.skill, xp * (1 + (stim?.xp ?? 0) + (tool?.xp ?? 0)), report);
+    if (xp < 0) idleLoseXp(state, action.skill, -xp, report);
+    else idleGainXp(state, action.skill, xp * (1 + (stim?.xp ?? 0) + (tool?.xp ?? 0)), report);
     state.mastery[action.id] = (state.mastery[action.id] ?? 0) + 1;
     state.time[action.skill] = (state.time[action.skill] ?? 0) + time;
     if (action.skill === 'smelting') state.streak = { id: action.id, n: (state.streak?.id === action.id ? state.streak.n : 0) + 1 };
@@ -1312,7 +1678,8 @@ export function idleSettle(state, now) {
     report.capped = true;
     game = cap;
   }
-  if (state.speed > 1 && state.chrono > 0) {
+  const calm = !(state.act && IDLE_ACTION[state.act.id].noChrono); // на опасных работах хроно не действует
+  if (calm && state.speed > 1 && state.chrono > 0) {
     const extra = Math.min(state.chrono, Math.floor(Math.min(game, IDLE_CHRONO_ONLINE_MS) * (state.speed - 1)));
     state.chrono -= extra;
     game += extra;
@@ -1346,8 +1713,6 @@ export function idleSetSpeed(state, speed) {
   return null;
 }
 
-export const IDLE_OPTIONS = ['autoeat', 'virtual'];
-
 export function idleSetOption(state, key, value) {
   if (!IDLE_OPTIONS.includes(key) || typeof value !== 'boolean') return 'bad-value';
   state.opt[key] = value;
@@ -1367,9 +1732,20 @@ export function idleRegistry(state) {
   };
 }
 
-/** Сколько привилегированных акций даст реструктуризация: 1 за каждые 25 уровней сверх стартовых. */
+/** Вехи реестра, которые уже достигнуты, но ещё не принесли облигаций. */
+export function idleNewMilestones(state) {
+  const reg = idleRegistry(state);
+  const out = [];
+  for (const [kind, list] of Object.entries(IDLE_MILESTONES)) {
+    for (const mark of list) if (reg[kind] * 100 >= mark - 1e-9 && !state.milestones[`${kind}${mark}`]) out.push(`${kind}${mark}`);
+  }
+  return out;
+}
+
+/** Сколько акций (и столько же облигаций) даст реструктуризация: 1 за каждые 25 уровней сверх стартовых и 1 за каждую новую веху реестра. */
 export function idlePrestigeGain(state) {
-  return Math.max(0, Math.floor((idleRegistry(state).totalLevel - IDLE_ALL_SKILLS.length) / 25));
+  const levels = Math.max(0, Math.floor((idleRegistry(state).totalLevel - IDLE_ALL_SKILLS.length) / 25));
+  return levels ? levels + idleNewMilestones(state).length : 0;
 }
 
 /**
@@ -1380,8 +1756,13 @@ export function idlePrestigeGain(state) {
 export function idlePrestige(state) {
   const gain = idlePrestigeGain(state);
   if (gain < 1) return 'prestige';
+  const milestones = { ...state.milestones, ...Object.fromEntries(idleNewMilestones(state).map((key) => [key, 1])) };
   const keep = {
     shares: state.shares + gain,
+    bonds: state.bonds + gain,
+    bondUps: state.bondUps,
+    milestones,
+    log: state.log,
     resets: state.resets + 1,
     seen: state.seen,
     chrono: state.chrono,
@@ -1413,6 +1794,7 @@ export function idleMarketFactor(price, base) {
 export function idleItemPrice(id, factors = {}) {
   const item = IDLE_ITEMS[id];
   if (!item) return 0;
+  if (item.fixed) return item.price;
   return Math.round(item.price * (factors[item.skill] ?? 1) * 100) / 100;
 }
 
@@ -1432,6 +1814,7 @@ export function idleSell(state, id, qty, factors) {
 /** Почему снабжение нельзя купить (кроме денег, их проверяет сервер): null — можно. */
 export function idleCannotBuy(state, upgrade) {
   if (!idleRepeatable(upgrade) && state.up.includes(upgrade.id)) return 'owned';
+  if (upgrade.requires && !state.up.includes(upgrade.requires)) return 'requires';
   if (upgrade.skill && !idleUnlocked(state, upgrade.skill)) return 'locked';
   if (upgrade.skill && idleSkillLevel(state, upgrade.skill) < upgrade.level) return 'level';
   if ((upgrade.points ?? 0) > state.rp) return 'points';
@@ -1447,4 +1830,102 @@ export function idleApplyUpgrade(state, upgrade) {
   state.rp -= upgrade.points ?? 0;
   if (upgrade.fight) idleStartFight(state, upgrade.fight, true);
   else if (!upgrade.give) state.up.push(upgrade.id);
+}
+
+/** Цепочка покупок: всё, что нужно купить раньше, и сама покупка — по порядку (уже купленное пропускается). */
+export function idleUpgradeChain(state, upgrade) {
+  const chain = [];
+  for (let up = upgrade; up && !(state.up.includes(up.id) && !idleRepeatable(up)); up = IDLE_UPGRADE[up.requires]) chain.unshift(up);
+  return chain;
+}
+
+/* ---------- ящики и сырьё ---------- */
+
+/** Открыть ящики со склада: содержимое идёт на склад (что не влезло — пропадает). */
+export function idleOpenCrate(state, id, count, report) {
+  const crate = IDLE_ITEMS[id]?.crate;
+  if (!crate) return 'bad-value';
+  if (!Number.isInteger(count) || count < 1 || count > 1000) return 'bad-value';
+  if ((state.items[id] ?? 0) < count) return 'no-items';
+  const total = crate.table.reduce((sum, row) => sum + row[3], 0);
+  for (let i = 0; i < count; i += 1) {
+    idleAddItem(state, id, -1);
+    for (let roll = 0; roll < crate.rolls; roll += 1) {
+      let pick = idleRandom(state) * total;
+      const row = crate.table.find((entry) => (pick -= entry[3]) < 0) ?? crate.table[crate.table.length - 1];
+      const n = idleRoll(state, row[1], row[2]);
+      if (!idleBankHasRoom(state, row[0])) {
+        report.lost = (report.lost ?? 0) + n;
+        continue;
+      }
+      idleAddItem(state, row[0], n);
+      report.items[row[0]] = (report.items[row[0]] ?? 0) + n;
+    }
+  }
+  return null;
+}
+
+/** Цена закупки сырья в КЕ (целая, со скидкой за объём). */
+export function idleSupplyCost(id, qty) {
+  if (!IDLE_SUPPLY.includes(id) || !Number.isInteger(qty) || qty < 1 || qty > 100000) return null;
+  const discount = IDLE_SUPPLY_DISCOUNTS.find(([from]) => qty >= from)?.[1] ?? 0;
+  return Math.max(1, Math.ceil(IDLE_ITEMS[id].price * 2 * qty * (1 - discount)));
+}
+
+export function idleCannotSupply(state, id, qty) {
+  if (idleSupplyCost(id, qty) === null) return 'bad-value';
+  if (!idleBankHasRoom(state, id)) return 'bank';
+  return null;
+}
+
+export function idleApplySupply(state, id, qty) {
+  idleAddItem(state, id, qty);
+}
+
+/* ---------- облигации ---------- */
+
+/** Почему облигационную покупку нельзя сделать: null — можно. skill — для «Ускоренного курса». */
+export function idleCannotBond(state, id, skill) {
+  const bond = IDLE_BOND[id];
+  if (!bond) return 'bad-value';
+  if (!bond.repeat && state.bondUps.includes(id)) return 'owned';
+  if (bond.requires && !state.bondUps.includes(bond.requires)) return 'requires';
+  if (state.bonds < bond.cost) return 'bonds';
+  if (id === 'bond-time' && state.chrono >= idleChronoMax(state)) return 'full';
+  if (id === 'bond-sell-hour' && state.chrono < IDLE_HOUR) return 'chrono';
+  if (id === 'bond-rp' && state.rp >= idleRpMax(state)) return 'full';
+  if (id === 'bond-hidden' && !IDLE_SKILLS.some((entry) => !idleUnlocked(state, entry.id))) return 'owned';
+  if (id === 'bond-xp') {
+    if (!IDLE_SKILL[skill] || !idleUnlocked(state, skill)) return 'bad-value';
+    if (idleSkillLevel(state, skill) >= 50) return 'level';
+  }
+  return null;
+}
+
+/** Применить покупку (деньги bond.cash выплачивает сервер); возвращает, что сделано. */
+export function idleApplyBond(state, id, skill) {
+  const bond = IDLE_BOND[id];
+  state.bonds -= bond.cost;
+  if (!bond.repeat) state.bondUps.push(id);
+  if (id === 'bond-time') state.chrono = Math.min(idleChronoMax(state), state.chrono + 2 * IDLE_HOUR);
+  if (id === 'bond-sell-hour') state.chrono -= IDLE_HOUR;
+  if (id === 'bond-rp') state.rp = Math.min(idleRpMax(state), state.rp + 200);
+  if (id === 'bond-roll') state.huntRolls += 1;
+  if (id === 'bond-xp') {
+    const target = Math.min(50, (Math.floor(idleSkillLevel(state, skill) / 5) + 1) * 5);
+    state.xp[skill] = Math.max(state.xp[skill] ?? 0, idleXpFor(target));
+    return { skill, level: target };
+  }
+  if (id === 'bond-hidden') {
+    const closed = IDLE_SKILLS.filter((entry) => !idleUnlocked(state, entry.id));
+    const pick = closed[Math.floor(idleRandom(state) * closed.length)];
+    state.up.push(pick.locked);
+    return { skill: pick.id };
+  }
+  return {};
+}
+
+/** Отметить, что окно «Что нового» прочитано. */
+export function idleReadLog(state) {
+  state.log = IDLE_LOG;
 }

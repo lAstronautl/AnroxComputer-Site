@@ -411,6 +411,10 @@ body:has(.console-window) {
     opacity: 1;
   }
 
+  .warn {
+    color: var(--idle-amber);
+  }
+
   .good {
     color: var(--idle-green);
   }
@@ -1357,6 +1361,52 @@ body:has(.console-window) {
   min-height: 3.2rem;
   color: var(--idle-line);
   font-size: 1.2rem;
+}
+
+.idle-info {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 1.1rem;
+  height: 1.1rem;
+  padding: 0;
+  border: 1px solid var(--idle-line);
+  border-radius: 50%;
+  background: var(--idle-bg);
+  color: var(--idle-dim);
+  font-size: 0.7rem;
+  font-style: italic;
+  cursor: help;
+
+  &:hover {
+    border-color: var(--idle-amber);
+    color: var(--idle-amber);
+  }
+
+  .idle-card > & {
+    position: absolute;
+    top: 0.35rem;
+    right: 0.35rem;
+  }
+}
+
+.idle-card:has(> .idle-info) {
+  padding-right: 1.8rem;
+}
+
+.idle-select {
+  max-width: 14rem;
+  padding: 0.1rem 0.3rem;
+  border: 1px solid var(--idle-line);
+  background: var(--idle-bg);
+  color: var(--idle-red);
+  font: inherit;
+}
+
+.idle-list {
+  margin: 0 0 0.6rem;
+  padding-left: 1.2rem;
 }
 
 .idle-zones {

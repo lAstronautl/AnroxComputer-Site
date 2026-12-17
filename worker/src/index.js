@@ -10,18 +10,25 @@ import { ARCADE_MAPS, arcadeAdvance, arcadeForfeit, arcadeInput, arcadeStart, ar
 import { TANK_MAPS, isDir, tankAdvance, tankForfeit, tankInput, tankStart, tankView } from './tanks.js';
 import {
   IDLE_ACTION,
+  IDLE_BOND,
   IDLE_FOCUS,
   IDLE_SKILLS,
   IDLE_UPGRADE,
+  idleApplyBond,
+  idleApplySupply,
   idleApplyUpgrade,
+  idleCannotBond,
   idleCannotBuy,
+  idleCannotSupply,
   idleCleanState,
   idleClearStim,
   idleClearTool,
   idleEat,
   idleEquip,
   idleMarketFactor,
+  idleOpenCrate,
   idlePrestige,
+  idleReadLog,
   idleRerollBounty,
   idleRerollHunt,
   idleSell,
@@ -34,8 +41,10 @@ import {
   idleStartFight,
   idleStop,
   idleSubmitBounty,
+  idleSupplyCost,
   idleTakeLoot,
-  idleUnequip
+  idleUnequip,
+  idleUpgradeChain
 } from './idle.js';
 import {
   ASSETS,
@@ -1264,7 +1273,40 @@ async function idleRoute(path, method, request, env, row) {
     if (!action) throw new ApiError(400, 'bad-value');
     idleFail(idleStartAction(state, action));
   } else if (path === '/api/idle/stop' && method === 'POST') {
-    idleStop(state);
+    idleFail(idleStop(state));
+  } else if (path === '/api/idle/open' && method === 'POST') {
+    const got = { items: {} };
+    idleFail(idleOpenCrate(state, String(body.item ?? ''), body.qty === 'all' ? state.items[String(body.item ?? '')] ?? 0 : Math.floor(Number(body.qty ?? 1)), got));
+    answer.got = got;
+  } else if (path === '/api/idle/log' && method === 'POST') {
+    idleReadLog(state);
+  } else if (path === '/api/idle/supply' && method === 'POST') {
+    const id = String(body.item ?? '');
+    const qty = Math.floor(Number(body.qty));
+    idleFail(idleCannotSupply(state, id, qty));
+    const cost = idleSupplyCost(id, qty);
+    await balanceOf(env, row.key);
+    await takeMoney(env, row.key, cost);
+    idleApplySupply(state, id, qty);
+    try {
+      await idleSave(env, row.key, state, rev);
+    } catch (error) {
+      await giveMoney(env, row.key, cost);
+      throw error;
+    }
+    return { state, now, factors: await idleFactors(env, now), supplied: { item: id, qty, cost }, balance: await balanceOf(env, row.key) };
+  } else if (path === '/api/idle/bond' && method === 'POST') {
+    const id = String(body.id ?? '');
+    const skill = String(body.skill ?? '');
+    idleFail(idleCannotBond(state, id, skill));
+    answer.bond = { id, ...idleApplyBond(state, id, skill) };
+    const cash = IDLE_BOND[id].cash ?? 0;
+    if (cash) {
+      await balanceOf(env, row.key);
+      await idleSave(env, row.key, state, rev);
+      await giveMoney(env, row.key, cash);
+      return { ...answer, state, now, factors: await idleFactors(env, now), balance: await balanceOf(env, row.key) };
+    }
   } else if (path === '/api/idle/fight' && method === 'POST') {
     idleFail(idleStartFight(state, String(body.target ?? '')));
   } else if (path === '/api/idle/stim' && method === 'POST') {
@@ -1316,18 +1358,23 @@ async function idleRoute(path, method, request, env, row) {
   } else if (path === '/api/idle/buy' && method === 'POST') {
     const upgrade = IDLE_UPGRADE[String(body.upgrade ?? '')];
     if (!upgrade) throw new ApiError(400, 'bad-value');
-    const why = idleCannotBuy(state, upgrade);
-    if (why) throw new ApiError(409, `idle-${why}`);
+    // цепочка: сначала всё, что требуется, потом сама покупка; если что-то не проходит — не покупается ничего
+    const chain = body.chain === true ? idleUpgradeChain(state, upgrade) : [upgrade];
+    let cost = 0;
+    for (const up of chain) {
+      idleFail(idleCannotBuy(state, up));
+      idleApplyUpgrade(state, up);
+      cost += up.cost;
+    }
     await balanceOf(env, row.key);
-    await takeMoney(env, row.key, upgrade.cost);
-    idleApplyUpgrade(state, upgrade);
+    if (cost) await takeMoney(env, row.key, cost);
     try {
       await idleSave(env, row.key, state, rev);
     } catch (error) {
-      await giveMoney(env, row.key, upgrade.cost); // склад успел измениться — деньги назад
+      if (cost) await giveMoney(env, row.key, cost); // склад успел измениться — деньги назад
       throw error;
     }
-    return { state, now, factors: await idleFactors(env, now), bought: upgrade.id, balance: await balanceOf(env, row.key) };
+    return { state, now, factors: await idleFactors(env, now), bought: upgrade.id, chain: chain.map((up) => up.id), balance: await balanceOf(env, row.key) };
   } else {
     throw new ApiError(404, 'not-found');
   }
