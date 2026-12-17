@@ -1232,7 +1232,7 @@ const IDLE_ITEMS = {
   // доступ к боссам
   keycard: { name: 'Ключ-карта сектора', skill: 'armory', price: 20 },
   // трофеи боссов
-  medal: { name: 'Медаль АнКо', skill: 'armory', price: 150, slot: 'neck', acc: 8, hp: 30, regen: 1, req: { evasion: 20 } },
+  medal: { name: 'Медаль АнКо', skill: 'armory', price: 150, slot: 'neck', acc: 8, hp: 30, regen: 1, huntXp: 0.15, req: { evasion: 20 } },
   cloak: { name: 'Плащ консула', skill: 'armory', price: 300, slot: 'neck', eva: 12, hp: 40, armor: 4, burnArmor: 8, req: { evasion: 35 } },
 
   // стимуляторы: кладутся в отдел, действуют IDLE_STIM_CHARGES циклов
@@ -1245,6 +1245,9 @@ const IDLE_ITEMS = {
   stim_crypto: { name: 'Хладагент', skill: 'kitchen', price: 16, stim: { skill: 'crypto', double: 0.25, text: '25% шанс двойного выхода' } },
   stim_contraband: { name: 'Адреналин', skill: 'kitchen', price: 34, stim: { skill: 'contraband', blood: 0.5, text: 'партии стоят вдвое меньше здоровья' } },
   stim_blackmarket: { name: 'Фальшивые печати', skill: 'kitchen', price: 60, stim: { skill: 'blackmarket', double: 0.25, text: '25% шанс двойного выхода' } },
+  stim_reactor: { name: 'Охлаждающий гель', skill: 'kitchen', price: 10, stim: { skill: 'reactor', double: 0.25, text: '25% шанс двойного выхода' } },
+  stim_implants: { name: 'Нейростимулятор', skill: 'kitchen', price: 24, stim: { skill: 'implants', levelCut: 10, text: 'сборки доступны на 10 уровней раньше' } },
+  stim_memes: { name: 'Энергетик дежурного', skill: 'kitchen', price: 40, stim: { skill: 'memes', save: 0.5, text: '50% шанс не потратить материалы' } },
   // инструменты отделов: лежат в отделе, пока их не снимут
   tool_hydro: { name: 'Садовый пояс', skill: 'science', price: 8, tool: { skill: 'hydro', time: 0.85, text: '−15% времени' } },
   tool_mining: { name: 'Шахтёрская разгрузка', skill: 'science', price: 16, tool: { skill: 'mining', time: 0.9, riskDmg: 0.5, text: '−10% времени, урон обвалов вдвое меньше' } },
@@ -1255,6 +1258,9 @@ const IDLE_ITEMS = {
   tool_science: { name: 'Конфигуратор доступа', skill: 'science', price: 60, tool: { skill: 'science', double: 0.15, text: '15% шанс двойного выхода' } },
   tool_contraband: { name: 'Биомаска', skill: 'science', price: 70, tool: { skill: 'contraband', time: 0.8, text: '−20% времени' } },
   tool_blackmarket: { name: 'Тяжёлый кейс', skill: 'science', price: 90, tool: { skill: 'blackmarket', xp: 0.5, text: '+50% опыта' } },
+  tool_reactor: { name: 'Изолированные перчатки', skill: 'science', price: 30, tool: { skill: 'reactor', time: 0.85, text: '−15% времени' } },
+  tool_implants: { name: 'Хирургический набор', skill: 'science', price: 70, tool: { skill: 'implants', xp: 1, hpCost: 4, text: 'опыт ×2, но −4 ОЗ за сборку' } },
+  tool_memes: { name: 'Нейросеть мемов', skill: 'science', price: 120, tool: { skill: 'memes', time: 0.6, text: '−40% времени' } },
 
   // контрабанда
   grenade: { name: 'Самодельная граната', skill: 'contraband', price: 9 },
@@ -1448,6 +1454,9 @@ const IDLE_ACTIONS = [
   { id: 'cook-stim-crypto', skill: 'kitchen', name: 'Хладагент', level: 45, time: 7 * IDLE_SEC, xp: 44, in: { ardonwine: 1, efs_crystal: 1 }, out: { stim_crypto: 1 } },
   { id: 'cook-stim-contraband', skill: 'kitchen', name: 'Адреналин', level: 50, time: 8 * IDLE_SEC, xp: 55, in: { ardonvodka: 1, mimic: 1 }, out: { stim_contraband: 1 } },
   { id: 'cook-stim-blackmarket', skill: 'kitchen', name: 'Фальшивые печати', level: 58, time: 9 * IDLE_SEC, xp: 70, in: { ardonvodka: 1, cryptodisk: 1 }, out: { stim_blackmarket: 1 } },
+  { id: 'cook-stim-reactor', skill: 'kitchen', name: 'Охлаждающий гель', level: 18, time: 5 * IDLE_SEC, xp: 18, in: { ardonwater: 3, kazmie: 2 }, out: { stim_reactor: 1 } },
+  { id: 'cook-stim-implants', skill: 'kitchen', name: 'Нейростимулятор', level: 40, time: 7 * IDLE_SEC, xp: 40, in: { drink: 2, implant_1: 1 }, out: { stim_implants: 1 } },
+  { id: 'cook-stim-memes', skill: 'kitchen', name: 'Энергетик дежурного', level: 55, time: 8 * IDLE_SEC, xp: 60, in: { snacks: 4, meme_sticker: 2 }, out: { stim_memes: 1 } },
 
   // фабрикатор: инструменты отделов
   { id: 'build-tool-hydro', skill: 'science', name: 'Садовый пояс', level: 12, time: 6 * IDLE_SEC, xp: 18, in: { kazmie: 4, grass: 10 }, out: { tool_hydro: 1 } },
@@ -1459,6 +1468,9 @@ const IDLE_ACTIONS = [
   { id: 'build-tool-science', skill: 'science', name: 'Конфигуратор доступа', level: 44, time: 9 * IDLE_SEC, xp: 56, in: { board_engine: 1, ardon_block: 1 }, out: { tool_science: 1 } },
   { id: 'build-tool-contraband', skill: 'science', name: 'Биомаска', level: 50, time: 9 * IDLE_SEC, xp: 64, in: { core: 1, mimic: 2 }, out: { tool_contraband: 1 } },
   { id: 'build-tool-blackmarket', skill: 'science', name: 'Тяжёлый кейс', level: 56, time: 10 * IDLE_SEC, xp: 75, in: { core: 1, cryptokey: 1 }, out: { tool_blackmarket: 1 } },
+  { id: 'build-tool-reactor', skill: 'science', name: 'Изолированные перчатки', level: 20, time: 6 * IDLE_SEC, xp: 25, in: { kazmie_plate: 3, energy: 50 }, out: { tool_reactor: 1 } },
+  { id: 'build-tool-implants', skill: 'science', name: 'Хирургический набор', level: 46, time: 9 * IDLE_SEC, xp: 58, in: { board_proto: 1, implant_2: 2 }, out: { tool_implants: 1 } },
+  { id: 'build-tool-memes', skill: 'science', name: 'Нейросеть мемов', level: 60, time: 10 * IDLE_SEC, xp: 80, in: { board_console: 2, meme_chat: 3 }, out: { tool_memes: 1 } },
 
   // контрабанда: blood — сколько здоровья стоит партия
   { id: 'smug-grenade', skill: 'contraband', name: 'Самодельные гранаты', level: 1, time: 4 * IDLE_SEC, xp: 14, in: { kazmie: 2, ardon_crystal: 1 }, out: { grenade: 2 }, blood: 5 },
@@ -1663,6 +1675,11 @@ const IDLE_UPGRADES = [
   { id: 'rc-quantum', skill: 'research', recipe: true, name: 'Рецепт: квантовый прототип', level: 40, cost: 0, points: 600, items: {}, desc: 'Фабрикатор: 15 разных товаров → прототип за 900 КЕ' },
 
   // НИО и СБ
+  { id: 'reactor-xp1', skill: 'reactor', name: 'Кабельная разводка', level: 15, cost: 4000, items: { kazmie_plate: 5 }, xp: 0.15, desc: '+15% опыта энергоблока' },
+  { id: 'reactor-xp2', skill: 'reactor', requires: 'reactor-xp1', name: 'Шинопровод', level: 35, cost: 15000, items: { ardon_plate: 5 }, xp: 0.15, desc: 'ещё +15% опыта' },
+  { id: 'supports', skill: 'mining', name: 'Крепь штолен', level: 20, cost: 5000, items: { kazmie_plate: 10 }, riskCut: 0.5, desc: 'обвалы вдвое реже' },
+  { id: 'bins1', skill: 'science', name: 'Сортировщик материалов', level: 20, cost: 6000, items: { board_other: 3 }, save: 0.1, desc: '10% шанс не потратить материалы' },
+  { id: 'bins2', skill: 'implants', name: 'Стерильный бокс', level: 25, cost: 12000, items: { implant_2: 3 }, save: 0.1, desc: '10% шанс не потратить материалы' },
   { id: 'rdserver1', skill: null, name: 'Сервер НИО', level: 0, cost: 4000, items: { board_console: 5 }, rp: 250, desc: '+250 мест в банке очков НИО' },
   { id: 'rdserver2', skill: null, requires: 'rdserver1', name: 'Портал данных', level: 0, cost: 20000, items: { core: 2 }, rp: 500, desc: '+500 мест в банке очков НИО' },
   { id: 'huntradio', skill: null, combat: true, name: 'Рация СБ', level: 0, cost: 6000, items: {}, huntRolls: 1, desc: '+1 замена контракта СБ' },
@@ -1680,6 +1697,7 @@ const IDLE_UPGRADES = [
   { id: 'bigsatchel', skill: null, combat: true, requires: 'satchel', name: 'Большая сумка', level: 0, cost: 10000, items: { kazmie_plate: 5 }, loot: 16, desc: '+16 мест в мешке добычи' },
   { id: 'ammosaver', skill: null, combat: true, name: 'Экономный магазин', level: 0, cost: 7000, items: { kazmie_plate: 5 }, ammoSaver: true, desc: 'каждый 5-й выстрел — без патрона' },
   { id: 'trainer', skill: null, combat: true, name: 'Статуя Рипси', level: 0, cost: 8000, items: {}, combatXp: 0.15, desc: '+15% боевого опыта' },
+  { id: 'trainer2', skill: null, combat: true, requires: 'trainer', name: 'Тир СБ', level: 0, cost: 30000, items: { ammo_pistol: 300 }, combatXp: 0.15, desc: 'ещё +15% боевого опыта' },
 
   // расходники за КЕ (можно покупать сколько угодно)
   { id: 'buy-medkit', skill: null, give: { medkit: 5 }, name: 'Аптечки АнКо ×5', level: 0, cost: 300, items: {} },
@@ -1718,6 +1736,7 @@ const IDLE_BONDS = [
   { id: 'bond-roll', name: 'Связи в СБ', cost: 3, desc: '+1 замена контракта СБ навсегда' },
   { id: 'bond-exchange', name: 'Биржа времени', cost: 3, desc: 'можно продавать хроно-время: 1 ч за 2 500 КЕ' },
   { id: 'bond-sell-hour', name: 'Продать 1 ч хроно', cost: 0, repeat: true, cash: 2500, requires: 'bond-exchange', desc: '−1 ч из хроно-банка, +2 500 КЕ' },
+  { id: 'bond-pause', name: 'Хроно-предохранитель', cost: 1, desc: 'хроно не тратится, пока смена стоит' },
   { id: 'bond-hidden', name: 'Кадровый перевод', cost: 5, repeat: true, desc: 'открывает случайный закрытый отдел' }
 ];
 const IDLE_BOND = Object.fromEntries(IDLE_BONDS.map((bond) => [bond.id, bond]));
@@ -1754,11 +1773,28 @@ const IDLE_CHANGELOG = [
       'Имплантология, Мем-отдел, премиум-блюда, оружие мк2, тёмные ритуалы, плащи мастера',
       'Новые настройки и окна: шансы добычи, цепочка покупок'
     ]
+  },
+  {
+    v: 4,
+    title: 'Мелочи смены',
+    items: [
+      'Стимуляторы и инструменты для Энергоблока, Имплантологии и Мем-отдела',
+      'Улучшения: опыт энергоблока, крепь штолен, экономия материалов, тир СБ',
+      'Плащ мастера даёт +10% опыта отдела, медаль — +15% за контракты СБ',
+      'Хроно-предохранитель в лавке облигаций и премия за возвращение раз в сутки',
+      'Сила врагов у зон, подчёркнутые новинки, внешность бойца, полный сброс смены',
+      'Можно выключить премиум-блюда и лотки; кнопка «Кроме 1» на складе'
+    ]
   }
 ];
 const IDLE_LOG = IDLE_CHANGELOG[IDLE_CHANGELOG.length - 1].v;
-const IDLE_OPTIONS = ['autoeat', 'virtual', 'bankStop', 'ammoStop', 'hideLocked', 'fullNumbers', 'xpLeft'];
-const IDLE_OPTION_DEFAULTS = { autoeat: true, virtual: false, bankStop: true, ammoStop: true, hideLocked: false, fullNumbers: false, xpLeft: false };
+const IDLE_OPTIONS = ['autoeat', 'virtual', 'bankStop', 'ammoStop', 'hideLocked', 'fullNumbers', 'xpLeft', 'newMarks', 'premium', 'trays', 'allButOne'];
+const IDLE_OPTION_DEFAULTS = { autoeat: true, virtual: false, bankStop: true, ammoStop: true, hideLocked: false, fullNumbers: false, xpLeft: false, newMarks: true, premium: true, trays: true, allButOne: false };
+/** Внешность бойца: оттенки формы. */
+const IDLE_LOOKS = ['Красная форма АнКо', 'Синяя форма', 'Зелёная форма', 'Фиолетовая форма', 'Золотая форма', 'Серая форма'];
+/** Ежедневная премия за возвращение на смену. */
+const IDLE_DAILY_MS = 30 * 60 * 1000;
+const IDLE_DAILY_EVERY = 23 * 60 * 60 * 1000;
 const IDLE_CHRONO_ONLINE_MS = 5 * 60 * 1000; // ускорение тратится только пока консоль открыта (между запросами не дольше 5 мин)
 
 /** Покупку можно повторять (расходники и вызов босса). */
@@ -1861,7 +1897,9 @@ function idleNewState(now, seed = 1) {
     bonds: 0,
     bondUps: [],
     milestones: {},
-    log: 0
+    log: 0,
+    look: 0,
+    daily: 0
   };
 }
 
@@ -1964,6 +2002,8 @@ function idleCleanState(raw, now, seed = 1) {
   if (Array.isArray(raw.bondUps)) state.bondUps = raw.bondUps.filter((id, index) => IDLE_BOND[id] && !IDLE_BOND[id].repeat && raw.bondUps.indexOf(id) === index);
   for (const [kind, list] of Object.entries(IDLE_MILESTONES)) for (const mark of list) if (raw.milestones?.[`${kind}${mark}`]) state.milestones[`${kind}${mark}`] = 1;
   state.log = idleCount(raw.log);
+  state.look = Math.min(IDLE_LOOKS.length - 1, idleCount(raw.look));
+  state.daily = idleCount(raw.daily);
   state.huntRolls = Math.min(idleHuntRollsMax(state), raw.huntRolls === undefined ? IDLE_HUNT_ROLLS : idleCount(raw.huntRolls));
   state.hp = Math.min(state.hp, idleStats(state).maxHp);
   return state;
@@ -2054,7 +2094,7 @@ function idleVarietyBonus(state, action) {
 }
 
 /** Шанс «премиум»-блюда пищеблока. */
-const idlePremiumChance = (state, action) => (action.premium ? idleSumUp(state, 'premium') : 0);
+const idlePremiumChance = (state, action) => (action.premium && state.opt.premium !== false ? idleSumUp(state, 'premium') : 0);
 
 /** Множитель печей пищеблока для рецепта (×2 за каждую печь, начиная с младших рецептов). */
 function idleOvenMultiplier(state, action) {
@@ -2066,7 +2106,7 @@ function idleOvenMultiplier(state, action) {
 
 /** Соседние грядки, которые дают урожай вместе с выбранной (лотки оранжереи). */
 function idleTrayNeighbours(state, action) {
-  if (action.skill !== 'hydro') return [];
+  if (action.skill !== 'hydro' || state.opt.trays === false) return [];
   const trays = idleSumUp(state, 'trays');
   const list = idleSkillActions('hydro');
   const index = list.indexOf(action);
@@ -2097,13 +2137,37 @@ function idleAffordable(state, action) {
 function idleCannotStart(state, action) {
   if (!idleUnlocked(state, action.skill)) return 'locked';
   if (action.recipe && !state.up.includes(action.recipe)) return 'recipe';
-  if (idleSkillLevel(state, action.skill) < action.level && !idleStimOf(state, action.skill)?.anyLevel) return 'level';
+  if (idleSkillLevel(state, action.skill) < idleLevelNeed(state, action)) return 'level';
   if (idleAffordable(state, action) < 1) return 'materials';
   if (state.opt.bankStop !== false && Object.keys(action.out).some((id) => !idleBankHasRoom(state, id))) return 'bank';
   if (action.blood && state.hp <= idleBloodCost(state, action)) return 'hurt';
   if (action.risk && !idleStimOf(state, action.skill)?.noRisk && state.hp <= action.risk.dmg * (idleToolOf(state, action.skill)?.riskDmg ?? 1)) return 'hurt';
+  const hpCost = idleToolOf(state, action.skill)?.hpCost ?? 0;
+  if (hpCost && state.hp <= hpCost) return 'hurt';
   return null;
 }
+
+/** Какой уровень нужен работе сейчас (стимуляторы снимают или снижают требование). */
+function idleLevelNeed(state, action) {
+  const stim = idleStimOf(state, action.skill);
+  if (stim?.anyLevel) return 1;
+  return Math.max(1, action.level - (stim?.levelCut ?? 0));
+}
+
+/** Сумма поля улучшений одного отдела. */
+const idleSkillUp = (state, skill, field) => state.up.reduce((sum, id) => sum + (IDLE_UPGRADE[id]?.skill === skill ? (IDLE_UPGRADE[id][field] ?? 0) : 0), 0);
+
+/** Надбавка к опыту работы: стимулятор, инструмент, улучшения отдела и плащ мастера. */
+function idleXpBonus(state, skill) {
+  const cape = IDLE_ITEMS[state.eq.neck?.id]?.cape === skill ? 0.1 : 0;
+  return (idleStimOf(state, skill)?.xp ?? 0) + (idleToolOf(state, skill)?.xp ?? 0) + idleSkillUp(state, skill, 'xp') + cape;
+}
+
+/** Шанс не потратить материалы. */
+const idleSaveChance = (state, skill) => (idleStimOf(state, skill)?.save ?? 0) + (idleToolOf(state, skill)?.save ?? 0) + idleSkillUp(state, skill, 'save');
+
+/** Шанс обвала с учётом крепи. */
+const idleRiskChance = (state, action) => (action.risk ? action.risk.fail * Math.max(0, 1 - idleSkillUp(state, action.skill, 'riskCut')) : 0);
 
 /** Начать работу (останавливает бой). Серия плавильни сбрасывается, если работа другая. */
 function idleStartAction(state, action) {
@@ -2418,7 +2482,7 @@ function idleHuntKill(state, enemy, report) {
   hunt.done += 1;
   if (hunt.done < hunt.need) return;
   const reward = idleHuntReward(hunt);
-  idleGainXp(state, 'hunting', reward.xp, report);
+  idleGainXp(state, 'hunting', reward.xp * (1 + idleHuntXpBonus(state)), report);
   idleAddLoot(state, 'endcoin', reward.coins, report);
   report.hunts = (report.hunts ?? 0) + 1;
   state.hunt = idleNewHunt(state);
@@ -2630,7 +2694,7 @@ function idleSettleAction(state, end, report) {
     }
     const stim = idleStimOf(state, action.skill);
     const tool = idleToolOf(state, action.skill);
-    const save = (stim?.save ?? 0) + (tool?.save ?? 0);
+    const save = idleSaveChance(state, action.skill);
     if (!(save > 0 && idleRandom(state) < save)) {
       for (const [id, need] of Object.entries(action.in)) {
         idleAddItem(state, id, -need);
@@ -2638,7 +2702,11 @@ function idleSettleAction(state, end, report) {
       }
     }
     let failed = false;
-    if (action.risk && !stim?.noRisk && idleRandom(state) < action.risk.fail) {
+    if (tool?.hpCost) {
+      state.hp = Math.max(1, state.hp - tool.hpCost);
+      report.hurt = (report.hurt ?? 0) + tool.hpCost;
+    }
+    if (action.risk && !stim?.noRisk && idleRandom(state) < idleRiskChance(state, action)) {
       failed = true;
       const dmg = Math.max(1, Math.round(idleRoll(state, Math.ceil(action.risk.dmg / 2), action.risk.dmg) * (tool?.riskDmg ?? 1)));
       state.hp = Math.max(1, state.hp - dmg);
@@ -2698,7 +2766,7 @@ function idleSettleAction(state, end, report) {
       xp = Math.round(xp / 2);
     }
     if (xp < 0) idleLoseXp(state, action.skill, -xp, report);
-    else idleGainXp(state, action.skill, xp * (1 + (stim?.xp ?? 0) + (tool?.xp ?? 0)), report);
+    else idleGainXp(state, action.skill, xp * (1 + idleXpBonus(state, action.skill)), report);
     state.mastery[action.id] = (state.mastery[action.id] ?? 0) + 1;
     state.time[action.skill] = (state.time[action.skill] ?? 0) + time;
     if (action.skill === 'smelting') state.streak = { id: action.id, n: (state.streak?.id === action.id ? state.streak.n : 0) + 1 };
@@ -2728,7 +2796,15 @@ function idleSettle(state, now) {
     report.capped = true;
     game = cap;
   }
-  const calm = !(state.act && IDLE_ACTION[state.act.id].noChrono); // на опасных работах хроно не действует
+  if (now - state.daily >= IDLE_DAILY_EVERY) {
+    // премия за возвращение раз в сутки: полчаса в хроно-банк
+    const before = state.chrono;
+    state.chrono = Math.min(idleChronoMax(state), state.chrono + IDLE_DAILY_MS);
+    report.daily = state.chrono - before;
+    state.daily = now;
+  }
+  const idle = !state.act && !state.fight && state.bondUps.includes('bond-pause'); // предохранитель: стоящая смена не тратит хроно
+  const calm = !idle && !(state.act && IDLE_ACTION[state.act.id].noChrono); // на опасных работах хроно не действует
   if (calm && state.speed > 1 && state.chrono > 0) {
     const extra = Math.min(state.chrono, Math.floor(Math.min(game, IDLE_CHRONO_ONLINE_MS) * (state.speed - 1)));
     state.chrono -= extra;
@@ -2813,6 +2889,8 @@ function idlePrestige(state) {
     bondUps: state.bondUps,
     milestones,
     log: state.log,
+    look: state.look,
+    daily: state.daily,
     resets: state.resets + 1,
     seen: state.seen,
     chrono: state.chrono,
@@ -2979,6 +3057,30 @@ function idleApplyBond(state, id, skill) {
 function idleReadLog(state) {
   state.log = IDLE_LOG;
 }
+
+/** Сменить внешность бойца. */
+function idleSetLook(state, look) {
+  if (!Number.isInteger(look) || look < 0 || look >= IDLE_LOOKS.length) return 'bad-value';
+  state.look = look;
+  return null;
+}
+
+/** Полный сброс смены: всё с нуля, кроме настроек и внешности. Баланс КЕ не трогается. */
+function idleResetAll(state, now) {
+  const fresh = idleNewState(now, state.seed);
+  fresh.opt = state.opt;
+  fresh.look = state.look;
+  fresh.daily = state.daily;
+  fresh.log = state.log;
+  for (const key of Object.keys(state)) delete state[key];
+  Object.assign(state, fresh);
+  state.bounty = idleNewBounty(state);
+  state.hunt = idleNewHunt(state);
+  return null;
+}
+
+/** Надбавка к опыту за контракты СБ от снаряжения (медаль и т. п.). */
+const idleHuntXpBonus = (state) => Object.values(state.eq).reduce((sum, slot) => sum + (IDLE_ITEMS[slot?.id]?.huntXp ?? 0), 0);
 
 /**
  * API ролевой консоли АнКо (Cloudflare Worker + база D1).
@@ -4181,7 +4283,7 @@ async function idleRoute(path, method, request, env, row) {
   if (path === '/api/idle' && method === 'GET') {
     const busy = report.cycles > 0 || Object.keys(report.kills).length > 0 || report.banked > 0 || report.hunts;
     if (away >= IDLE_REPORT_MS && busy) answer.report = { ...report, away };
-    else if (report.died) answer.report = { ...report, away };
+    else if (report.died || report.daily) answer.report = { ...report, away };
   } else if (path === '/api/idle/start' && method === 'POST') {
     const action = IDLE_ACTION[String(body.action ?? '')];
     if (!action) throw new ApiError(400, 'bad-value');
@@ -4242,6 +4344,11 @@ async function idleRoute(path, method, request, env, row) {
     idleFail(idleSetSpeed(state, Number(body.speed)));
   } else if (path === '/api/idle/option' && method === 'POST') {
     idleFail(idleSetOption(state, String(body.key ?? ''), body.value));
+  } else if (path === '/api/idle/look' && method === 'POST') {
+    idleFail(idleSetLook(state, body.look));
+  } else if (path === '/api/idle/reset' && method === 'POST') {
+    if (body.confirm !== 'СБРОС') throw new ApiError(400, 'bad-value');
+    idleFail(idleResetAll(state, now));
   } else if (path === '/api/idle/prestige' && method === 'POST') {
     if (body.confirm !== true) throw new ApiError(400, 'bad-value');
     idleFail(idlePrestige(state));

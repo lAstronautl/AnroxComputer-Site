@@ -33,6 +33,8 @@ import {
   idleRerollHunt,
   idleSell,
   idleSetOption,
+  idleSetLook,
+  idleResetAll,
   idleSetSpeed,
   idleSetStim,
   idleSetTool,
@@ -1267,7 +1269,7 @@ async function idleRoute(path, method, request, env, row) {
   if (path === '/api/idle' && method === 'GET') {
     const busy = report.cycles > 0 || Object.keys(report.kills).length > 0 || report.banked > 0 || report.hunts;
     if (away >= IDLE_REPORT_MS && busy) answer.report = { ...report, away };
-    else if (report.died) answer.report = { ...report, away };
+    else if (report.died || report.daily) answer.report = { ...report, away };
   } else if (path === '/api/idle/start' && method === 'POST') {
     const action = IDLE_ACTION[String(body.action ?? '')];
     if (!action) throw new ApiError(400, 'bad-value');
@@ -1328,6 +1330,11 @@ async function idleRoute(path, method, request, env, row) {
     idleFail(idleSetSpeed(state, Number(body.speed)));
   } else if (path === '/api/idle/option' && method === 'POST') {
     idleFail(idleSetOption(state, String(body.key ?? ''), body.value));
+  } else if (path === '/api/idle/look' && method === 'POST') {
+    idleFail(idleSetLook(state, body.look));
+  } else if (path === '/api/idle/reset' && method === 'POST') {
+    if (body.confirm !== 'СБРОС') throw new ApiError(400, 'bad-value');
+    idleFail(idleResetAll(state, now));
   } else if (path === '/api/idle/prestige' && method === 'POST') {
     if (body.confirm !== true) throw new ApiError(400, 'bad-value');
     idleFail(idlePrestige(state));

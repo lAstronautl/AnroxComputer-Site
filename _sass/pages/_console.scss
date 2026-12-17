@@ -1630,3 +1630,10 @@ body:has(.console-window) {
     flex-direction: column;
   }
 }
+
+/* новинки для реестра подчёркнуты, как недособранная коллекция */
+.idle-card.fresh .idle-card-name,
+.idle-enemy.fresh b {
+  text-decoration: underline dotted var(--idle-amber);
+  text-underline-offset: 3px;
+}
