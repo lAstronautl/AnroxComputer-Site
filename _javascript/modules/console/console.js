@@ -595,8 +595,8 @@ class Shell {
   buildCommands() {
     const commands = {
       help: {
-        desc: 'список команд',
-        run: () => this.cmdHelp()
+        desc: 'список команд (help <команда> — описание)',
+        run: (args) => this.cmdHelp(args)
       },
       about: {
         desc: 'о системе',
@@ -840,11 +840,23 @@ class Shell {
   }
 
   /** Commands grouped by the position that unlocks them; only those the reader can use are listed. */
-  cmdHelp() {
+  cmdHelp(args = []) {
     const aliases = ['dir', 'type', 'open', 'find', 'cls', 'exit', '?', 'inbox', 'home'];
     const shown = new Set();
     const groups = new Map();
     const reach = this.user?.level ?? 0; // only what this reader can actually use
+
+    // help <command>: the description of one command
+    const asked = args[0]?.toLowerCase();
+    if (asked) {
+      const command = this.commands[asked];
+      if (!command || command.hidden || this.commandLevel(command) > reach) {
+        this.println(c.red(`команда не найдена: ${asked}`));
+        return;
+      }
+      this.println(`  ${c.amber(asked)} — ${command.desc}`);
+      return;
+    }
 
     for (const [name, command] of Object.entries(this.commands)) {
       if (shown.has(command) || command.hidden || aliases.includes(name)) continue;
@@ -855,18 +867,28 @@ class Shell {
       groups.set(level, [...(groups.get(level) ?? []), { name, command }]);
     }
 
+    // names only, wrapped to the terminal width, so the whole list fits on one screen
+    const width = Math.max(20, (this.term.cols ?? 80) - 2);
     this.println(c.bold(c.red('Команды по должностям:')));
     for (const level of [...groups.keys()].sort((a, b) => a - b)) {
       const title = level === 0 ? 'ДЛЯ ВСЕХ' : `${this.levelName(level)} (L${level}+)`;
-      this.println('');
       this.println(c.red(`── ${title} `));
-      for (const { name, command } of groups.get(level)) {
-        this.println(`  ${c.amber(name.padEnd(10))} ${command.desc}`);
+      let line = '';
+      let length = 0;
+      for (const { name } of groups.get(level)) {
+        if (length && length + 1 + name.length > width) {
+          this.println(line);
+          line = '';
+          length = 0;
+        }
+        line += `${length ? ' ' : '  '}${c.amber(name)}`;
+        length += name.length + (length ? 1 : 2);
       }
+      if (line) this.println(line);
     }
 
     this.println('');
-    this.println(c.grey('Tab — дополнить, ↑/↓ — история, Ctrl+C — отмена, Ctrl+L — очистить.'));
+    this.println(c.amber('help <команда>') + c.grey(` — описание команды. Tab — дополнить, ↑/↓ — история, Ctrl+C — отмена, Ctrl+L — очистить.`));
   }
 
   cmdAbout() {
